@@ -65,6 +65,11 @@ impl SiftEngine {
         Ok(self.lock().record_use(&path, now())?)
     }
 
+    /// Forgets everything the user opened.
+    pub fn clear_history(&self) -> Result<(), SiftError> {
+        Ok(self.lock().clear_history()?)
+    }
+
     pub fn search(&self, query: String, files: Vec<Item>, limit: u32) -> Vec<SearchResult> {
         self.lock()
             .search(&query, &into_core(files), limit as usize, now())

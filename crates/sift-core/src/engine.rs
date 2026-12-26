@@ -40,6 +40,10 @@ impl Engine {
         self.history.record(path, now)
     }
 
+    pub fn clear_history(&mut self) -> rusqlite::Result<()> {
+        self.history.clear()
+    }
+
     /// Best results first, at most `limit`. `files` are candidates found by
     /// the caller; those that don't match `input` are dropped, so leftovers
     /// from an earlier query are fine.

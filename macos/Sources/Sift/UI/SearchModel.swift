@@ -64,6 +64,7 @@ final class SearchModel {
         // arrive, so the list doesn't flicker while typing.
         updateResults()
         selection = 0
+        guard FileSearchSetting.isOn else { return }
         fileSearch.search(query) { [weak self] files in
             self?.show(files)
         }

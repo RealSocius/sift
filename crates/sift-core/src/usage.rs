@@ -71,6 +71,16 @@ impl History {
         Ok(())
     }
 
+    /// Forgets everything. If the database fails, nothing is forgotten.
+    pub fn clear(&mut self) -> rusqlite::Result<()> {
+        if let Some(db) = &self.db {
+            // Without VACUUM the deleted paths would stay readable in the file.
+            db.execute_batch("DELETE FROM usage; VACUUM")?;
+        }
+        self.items.clear();
+        Ok(())
+    }
+
     /// Between 0 and `MAX_BOOST`, flattening out as use grows.
     pub fn boost(&self, path: &str, now: i64) -> f64 {
         self.items.get(path).map_or(0.0, |usage| {
@@ -101,6 +111,21 @@ mod tests {
             history.record("/a", 0).unwrap();
         }
         assert!(history.boost("/a", 0) < MAX_BOOST);
+    }
+
+    #[test]
+    fn clearing_forgets_everything() {
+        let path = std::env::temp_dir().join(format!("sift-clear-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut history = History::open(&path).unwrap();
+        history.record("/secret-name", 0).unwrap();
+        history.clear().unwrap();
+        assert_eq!(history.boost("/secret-name", 0), 0.0);
+        drop(history);
+        assert_eq!(History::open(&path).unwrap().boost("/secret-name", 0), 0.0);
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(!bytes.windows(11).any(|window| window == b"secret-name"));
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

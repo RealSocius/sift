@@ -10,7 +10,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     let discovery = clock.measure { apps = AppDiscovery.installedApps() }
     engine.setApps(apps: apps)
     var files: [Item] = []
-    let spotlight = clock.measure { files = FileSearch.searchNow(query) }
+    let spotlight = clock.measure { files = FileSearchSetting.isOn ? FileSearch.searchNow(query) : [] }
     var results: [SearchResult] = []
     let search = clock.measure { results = engine.search(query: query, files: files, limit: UInt32(SearchModel.maxResults)) }
     for result in results {
@@ -23,7 +23,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     exit(0)
 }
 
-// `Sift --launch-at-login on|off` does the same as the menu item.
+// `Sift --launch-at-login on|off` does the same as the setting.
 if let flag = CommandLine.arguments.firstIndex(of: "--launch-at-login") {
     let value = CommandLine.arguments.dropFirst(flag + 1).first
     guard value == "on" || value == "off" else {

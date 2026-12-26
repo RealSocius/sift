@@ -14,6 +14,7 @@ struct SearchView: View {
 
     @Bindable var model: SearchModel
     let onActivate: () -> Void
+    @AppStorage(FileSearchSetting.key) private var searchesFiles = true
     @FocusState private var isFieldFocused: Bool
 
     var body: some View {
@@ -21,7 +22,7 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Search apps and files, or calculate", text: $model.query)
+                TextField(searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate", text: $model.query)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     .focused($isFieldFocused)

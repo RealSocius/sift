@@ -1,29 +1,23 @@
 import AppKit
-import Carbon.HIToolbox
-import ServiceManagement
 import SiftBridge
 import os
 
 let logger = Logger(subsystem: "dev.sift.Sift", category: "app")
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = UsageHistory.makeEngine()
     private lazy var panel = SearchPanel(model: SearchModel(engine: engine))
-    private let shortcut = ShortcutModifier.saved
+    private lazy var settings = SettingsWindow(
+        model: SettingsModel(engine: engine) { [weak self] in self?.register($0) ?? false }
+    )
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
+    private var showItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
         statusItem = makeStatusItem()
-        hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: shortcut.carbon) { [weak self] in
-            self?.panel.toggle()
-        }
-        if hotKey == nil {
-            logger.error("Could not register the shortcut; use the menu bar icon")
-        } else {
-            logger.info("Shortcut: \(self.shortcut.rawValue, privacy: .public)-space")
-        }
+        _ = register(Shortcut.saved)
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         // Until the first scan finishes apps are missing from the results.
         DispatchQueue.global(qos: .userInitiated).async { [engine] in
@@ -43,32 +37,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         panel.show()
     }
 
-    @objc private func toggleLaunchAtLogin() {
-        do {
-            try LaunchAtLogin.set(!LaunchAtLogin.isEnabled)
-        } catch {
-            logger.error("Could not change launch at login: \(error.localizedDescription, privacy: .public)")
-            // macOS refuses if the user turned Sift off there; only they can undo it.
-            SMAppService.openSystemSettingsLoginItems()
-        }
+    @objc private func showSettings() {
+        settings.show()
     }
 
-    @objc private func openFullDiskAccess() {
-        FullDiskAccess.openSettings()
-    }
-
-    /// Runs each time the menu opens, so the items follow System Settings.
-    func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        if item.action == #selector(toggleLaunchAtLogin) {
-            item.state = LaunchAtLogin.isEnabled ? .on : .off
+    /// Replaces the registered shortcut. Returns false if macOS refuses.
+    private func register(_ shortcut: Shortcut?) -> Bool {
+        hotKey = nil  // First, because the same keys can't be registered twice.
+        guard let shortcut else { return true }
+        hotKey = HotKey(keyCode: UInt32(shortcut.keyCode), modifiers: shortcut.carbonModifiers) { [weak self] in
+            self?.panel.toggle()
         }
-        if item.action == #selector(openFullDiskAccess) {
-            item.isHidden = FullDiskAccess.isGranted
+        guard hotKey != nil else {
+            logger.error("Could not register the shortcut; use the menu bar icon")
+            return false
         }
+        logger.info("Shortcut: \(shortcut.label, privacy: .public)")
+        showItem?.keyEquivalent = shortcut.menuKey
+        showItem?.keyEquivalentModifierMask = shortcut.modifiers
         return true
     }
 
-    /// Never visible, but editing shortcuts such as ⌘V only work through a menu.
+    /// Never visible, but shortcuts such as ⌘V and ⌘W only work through a menu.
     private func makeMainMenu() -> NSMenu {
         let edit = NSMenu(title: "Edit")
         edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
@@ -77,7 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         let main = NSMenu()
-        main.addItem(NSMenuItem())  // The first item is always the app menu.
+        let app = NSMenu()
+        app.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        app.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let appItem = NSMenuItem()  // The first item is always the app menu.
+        appItem.submenu = app
+        main.addItem(appItem)
         let editItem = NSMenuItem()
         editItem.submenu = edit
         main.addItem(editItem)
@@ -88,13 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Sift")
         let menu = NSMenu()
-        let show = menu.addItem(withTitle: "Show Sift", action: #selector(showPanel), keyEquivalent: " ")
-        show.keyEquivalentModifierMask = shortcut.cocoa
+        let show = menu.addItem(withTitle: "Show Sift", action: #selector(showPanel), keyEquivalent: "")
         show.target = self
-        let login = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-        login.target = self
-        let access = menu.addItem(withTitle: "Allow Searching All Files…", action: #selector(openFullDiskAccess), keyEquivalent: "")
-        access.target = self
+        showItem = show
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sift", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
