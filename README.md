@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/icon.png" width="128" alt="Sift icon: a magnifying glass with the mesh of a sieve">
+
 # Sift
 
 **A fast, minimal, keyboard-first launcher for macOS.**
@@ -92,7 +94,7 @@ Yes. First turn off Spotlight's shortcut in System Settings → Keyboard → Key
 
 ### Why doesn't Sift find a file?
 
-Sift searches the names of files in your home folder, not their contents, and uses Spotlight's index to do it. It leaves out hidden files, `~/Library`, and package folders such as `node_modules`. File names need to match without typos.
+Sift searches the names of files in your home folder, not their contents, and uses Spotlight's index to do it. It leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
 
 ### What does Sift store?
 

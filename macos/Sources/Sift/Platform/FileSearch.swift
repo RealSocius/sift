@@ -84,10 +84,11 @@ final class FileSearch {
             logger.error("Spotlight could not run a file query")
             return []
         }
+        var filter = ClutterFilter()
         return (0..<MDQueryGetResultCount(query)).compactMap { index in
             guard let pointer = MDQueryGetResultAtIndex(query, index) else { return nil }
             let item = Unmanaged<MDItem>.fromOpaque(pointer).takeUnretainedValue()
-            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, !isClutter(path) else {
+            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, !filter.isClutter(path) else {
                 return nil
             }
             // Documents that are really folders, such as .numbers, have their own type.
@@ -99,18 +100,5 @@ final class FileSearch {
     private static func value(of attribute: CFString, at index: Int, in query: MDQuery) -> String? {
         guard let pointer = MDQueryGetAttributeValueOfResultAtIndex(query, attribute, index) else { return nil }
         return Unmanaged<CFTypeRef>.fromOpaque(pointer).takeUnretainedValue() as? String
-    }
-
-    private static let library = NSHomeDirectory() + "/Library/"
-    private static let iCloudDrive = library + "Mobile Documents/"
-
-    /// Files people don't look for by name: hidden ones, app data, installed
-    /// packages, and apps with their contents (app search covers those).
-    private static func isClutter(_ path: String) -> Bool {
-        path.contains("/.")
-            || path.contains("/node_modules/")
-            || path.contains("/go/pkg/mod/")
-            || path.hasSuffix(".app") || path.contains(".app/")
-            || (path.hasPrefix(library) && !path.hasPrefix(iCloudDrive))
     }
 }

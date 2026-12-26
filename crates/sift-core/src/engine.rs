@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
 use crate::{calculator, matching::{is_confident, Query}, usage::History};
 
@@ -73,6 +73,9 @@ impl Engine {
         for group in [&mut apps, &mut folders, &mut documents] {
             sort(group);
         }
+        for group in [&mut folders, &mut documents] {
+            move_repeats_back(group, input);
+        }
 
         // Apps lead even if a file matches better, so the top stays still when
         // files arrive late. The exception is a mere guess at an app's name.
@@ -128,6 +131,26 @@ fn sort(group: &mut [(f64, &Item)]) {
             .then_with(|| a.path.len().cmp(&b.path.len()))
             .then_with(|| a.path.cmp(&b.path))
     });
+}
+
+/// Keeps many copies of one name, such as in several checkouts of a project,
+/// from pushing everything else out: all but the best two go to the back. A
+/// name typed in full is wanted, so its copies stay.
+fn move_repeats_back(group: &mut Vec<(f64, &Item)>, input: &str) {
+    const KEPT: usize = 2;
+    let wanted = input.trim().to_lowercase();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let (mut kept, repeats): (Vec<_>, Vec<_>) = group.drain(..).partition(|(_, item)| {
+        let name = item.name.to_lowercase();
+        if name == wanted {
+            return true;
+        }
+        let count = seen.entry(name).or_default();
+        *count += 1;
+        *count <= KEPT
+    });
+    kept.extend(repeats);
+    *group = kept;
 }
 
 /// Also tries the bundle's file name, so "calendar" works on a Mac whose
@@ -260,6 +283,18 @@ mod tests {
             engine.record_use(&app_path("Visual Studio Code"), 0).unwrap();
         }
         assert_eq!(listed(&engine, "vsc", &files, 9)[0], "app Visual Studio Code");
+    }
+
+    #[test]
+    fn repeated_names_go_to_the_back() {
+        let engine = Engine::default();
+        let mut files: Vec<Item> = (0..5).map(|i| item("reads.ts", &format!("/u/{i}/reads.ts"))).collect();
+        files.push(item("Reading list.txt", "/u/Reading list.txt"));
+        let expected = ["file reads.ts", "file reads.ts", "file Reading list.txt", "file reads.ts"];
+        assert_eq!(listed(&engine, "read", &files, 4), expected);
+        // Typed in full, every copy counts.
+        files.push(item("reads.ts.bak", "/u/reads.ts.bak"));
+        assert_eq!(listed(&engine, "Reads.ts", &files, 6)[..5], ["file reads.ts"; 5]);
     }
 
     #[test]
