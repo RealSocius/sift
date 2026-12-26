@@ -8,17 +8,19 @@ use std::{
 
 uniffi::setup_scaffolding!();
 
-/// An app or a file.
+/// An app, a folder or a file.
 #[derive(uniffi::Record)]
 pub struct Item {
     pub name: String,
     pub path: String,
+    pub is_folder: bool,
 }
 
 #[derive(uniffi::Enum)]
 pub enum SearchResult {
     Calculation { value: String },
     App { name: String, path: String },
+    Folder { name: String, path: String },
     File { name: String, path: String },
 }
 
@@ -77,6 +79,7 @@ impl SiftEngine {
             .map(|result| match result {
                 sift_core::SearchResult::Calculation { value } => SearchResult::Calculation { value },
                 sift_core::SearchResult::App { app } => SearchResult::App { name: app.name, path: app.path },
+                sift_core::SearchResult::Folder { folder } => SearchResult::Folder { name: folder.name, path: folder.path },
                 sift_core::SearchResult::File { file } => SearchResult::File { name: file.name, path: file.path },
             })
             .collect()
@@ -92,7 +95,7 @@ impl SiftEngine {
 fn into_core(items: Vec<Item>) -> Vec<sift_core::Item> {
     items
         .into_iter()
-        .map(|Item { name, path }| sift_core::Item { name, path })
+        .map(|Item { name, path, is_folder }| sift_core::Item { name, path, is_folder })
         .collect()
 }
 

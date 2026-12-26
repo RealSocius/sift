@@ -15,6 +15,12 @@ const FUZZY_BASE: f64 = 300.0;
 const FUZZY_RANGE: f64 = 400.0;
 const TYPO: f64 = 250.0;
 
+/// Whether an app is more than a guess: the query stands in its name as typed,
+/// or usage lifts a fuzzy or typo match just as high.
+pub fn is_confident(score: f64) -> bool {
+    score >= WORD_PREFIX
+}
+
 /// Puts an app ahead of a file that matches equally well.
 const FILE_PENALTY: f64 = 150.0;
 

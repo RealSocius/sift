@@ -1,19 +1,21 @@
 use std::path::Path;
 
-use crate::{calculator, matching::Query, usage::History};
+use crate::{calculator, matching::{is_confident, Query}, usage::History};
 
-/// An app or a file.
+/// An app, a folder or a file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     /// Name as Finder shows it.
     pub name: String,
     pub path: String,
+    pub is_folder: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchResult {
     Calculation { value: String },
     App { app: Item },
+    Folder { folder: Item },
     File { file: Item },
 }
 
@@ -44,8 +46,9 @@ impl Engine {
         self.history.clear()
     }
 
-    /// Best results first, at most `limit`. `files` are candidates found by
-    /// the caller; those that don't match `input` are dropped, so leftovers
+    /// A calculation, then apps, folders and files, each group with its best
+    /// first and at most `limit` results in all. `files` are candidates found
+    /// by the caller; those that don't match `input` are dropped, so leftovers
     /// from an earlier query are fine.
     pub fn search(&self, input: &str, files: &[Item], limit: usize, now: i64) -> Vec<SearchResult> {
         let calculation = calculator::evaluate(input).map(|value| SearchResult::Calculation {
@@ -53,39 +56,78 @@ impl Engine {
         });
 
         let mut query = Query::new(input);
-        let mut matches: Vec<(f64, bool, &Item)> = Vec::new();
+        let mut apps = Vec::new();
         for app in &self.apps {
             if let Some(score) = score_app(&mut query, app) {
-                matches.push((score + self.history.boost(&app.path, now), false, app));
+                apps.push((score + self.history.boost(&app.path, now), app));
             }
         }
+        let mut folders = Vec::new();
+        let mut documents = Vec::new();
         for file in files {
             if let Some(score) = query.score_file(&file.name) {
-                matches.push((score + self.history.boost(&file.path, now), true, file));
+                let group = if file.is_folder { &mut folders } else { &mut documents };
+                group.push((score + self.history.boost(&file.path, now), file));
             }
         }
-        matches.sort_by(|(a_score, _, a), (b_score, _, b)| {
-            b_score
-                .total_cmp(a_score)
-                .then_with(|| a.name.chars().count().cmp(&b.name.chars().count()))
-                .then_with(|| a.name.cmp(&b.name))
-                // Files closer to the home folder first.
-                .then_with(|| a.path.len().cmp(&b.path.len()))
-                .then_with(|| a.path.cmp(&b.path))
-        });
+        for group in [&mut apps, &mut folders, &mut documents] {
+            sort(group);
+        }
 
-        calculation
+        // Apps lead even if a file matches better, so the top stays still when
+        // files arrive late. The exception is a mere guess at an app's name.
+        let best = |group: &[(f64, &Item)]| group.first().map_or(0.0, |(score, _)| *score);
+        let confident = apps.iter().take_while(|(score, _)| is_confident(*score)).count();
+        let apps_lead = confident > 0 || best(&apps) >= best(&folders).max(best(&documents));
+        // Beside a confident match, guesses only fill space nothing else needs.
+        let wanted = if apps_lead && confident == 0 { apps.len() } else { confident };
+
+        let limit = limit - usize::from(calculation.is_some()).min(limit);
+        let [app_count, folder_count, file_count] =
+            share(limit, [wanted, folders.len(), documents.len()], apps.len());
+        let apps = apps.into_iter().take(app_count).map(|(_, app)| SearchResult::App { app: app.clone() });
+        let others = folders
             .into_iter()
-            .chain(matches.into_iter().map(|(_, is_file, item)| {
-                if is_file {
-                    SearchResult::File { file: item.clone() }
-                } else {
-                    SearchResult::App { app: item.clone() }
-                }
-            }))
-            .take(limit)
-            .collect()
+            .take(folder_count)
+            .map(|(_, folder)| SearchResult::Folder { folder: folder.clone() })
+            .chain(documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() }));
+        let results = calculation.into_iter();
+        if apps_lead {
+            results.chain(apps).chain(others).collect()
+        } else {
+            results.chain(others).chain(apps).collect()
+        }
     }
+}
+
+/// How many apps, folders and files to show. Each group gets up to its usual
+/// share, and what is left goes to whichever has more, in that order. Apps
+/// beyond those `found`, up to `all_apps`, come last.
+fn share(limit: usize, found: [usize; 3], all_apps: usize) -> [usize; 3] {
+    const USUAL: [usize; 3] = [4, 2, 3];
+    let mut left = limit;
+    let mut shown = [0; 3];
+    for most in [USUAL, found] {
+        for i in 0..3 {
+            let more = (found[i].min(most[i]) - shown[i]).min(left);
+            shown[i] += more;
+            left -= more;
+        }
+    }
+    shown[0] += (all_apps - shown[0]).min(left);
+    shown
+}
+
+fn sort(group: &mut [(f64, &Item)]) {
+    group.sort_by(|(a_score, a), (b_score, b)| {
+        b_score
+            .total_cmp(a_score)
+            .then_with(|| a.name.chars().count().cmp(&b.name.chars().count()))
+            .then_with(|| a.name.cmp(&b.name))
+            // Files closer to the home folder first.
+            .then_with(|| a.path.len().cmp(&b.path.len()))
+            .then_with(|| a.path.cmp(&b.path))
+    });
 }
 
 /// Also tries the bundle's file name, so "calendar" works on a Mac whose
@@ -108,7 +150,11 @@ mod tests {
     use super::*;
 
     fn item(name: &str, path: &str) -> Item {
-        Item { name: name.into(), path: path.into() }
+        Item { name: name.into(), path: path.into(), is_folder: false }
+    }
+
+    fn folder(name: &str, path: &str) -> Item {
+        Item { is_folder: true, ..item(name, path) }
     }
 
     fn app_path(name: &str) -> String {
@@ -125,6 +171,7 @@ mod tests {
         engine.search(query, files, 5, 0).into_iter().next().map(|result| match result {
             SearchResult::Calculation { value } => value,
             SearchResult::App { app } => app.name,
+            SearchResult::Folder { folder } => folder.path,
             SearchResult::File { file } => file.path,
         })
     }
@@ -174,5 +221,60 @@ mod tests {
         assert_eq!(top_with_files(&engine, "mai", &files).as_deref(), Some("Mail"));
         assert_eq!(top_with_files(&engine, "main.rs", &files).as_deref(), Some("/u/main.rs"));
         assert_eq!(engine.search("main.rs", &files, 5, 0).len(), 2);
+    }
+
+    /// Names of the results, with the group as a prefix.
+    fn listed(engine: &Engine, query: &str, files: &[Item], limit: usize) -> Vec<String> {
+        let line = |result| match result {
+            SearchResult::Calculation { value } => format!("={value}"),
+            SearchResult::App { app } => format!("app {}", app.name),
+            SearchResult::Folder { folder } => format!("folder {}", folder.name),
+            SearchResult::File { file } => format!("file {}", file.name),
+        };
+        engine.search(query, files, limit, 0).into_iter().map(line).collect()
+    }
+
+    #[test]
+    fn groups_apps_then_folders_then_files() {
+        let mut engine = engine(&["Notes Pro", "Notes"]);
+        let files = [item("note", "/u/note"), folder("notebook", "/u/notebook"), item("note.txt", "/u/note.txt")];
+        let expected = ["app Notes", "app Notes Pro", "folder notebook", "file note", "file note.txt"];
+        assert_eq!(listed(&engine, "note", &files, 9), expected);
+        // Usage only counts within a group.
+        for _ in 0..50 {
+            engine.record_use("/u/note.txt", 0).unwrap();
+        }
+        assert_eq!(listed(&engine, "note", &files, 9)[..3], expected[..3]);
+    }
+
+    #[test]
+    fn guessed_apps_come_after_better_files() {
+        let mut engine = engine(&["Readdle Mail"]);
+        let files = [folder("readme", "/u/readme")];
+        assert_eq!(listed(&engine, "readm", &[], 9), ["app Readdle Mail"]);
+        assert_eq!(listed(&engine, "readm", &files, 9), ["folder readme", "app Readdle Mail"]);
+        // A guess the user keeps choosing isn't a guess any more.
+        engine.set_apps(vec![item("Visual Studio Code", &app_path("Visual Studio Code"))]);
+        let files = [item("vsc.json", "/u/vsc.json")];
+        for _ in 0..20 {
+            engine.record_use(&app_path("Visual Studio Code"), 0).unwrap();
+        }
+        assert_eq!(listed(&engine, "vsc", &files, 9)[0], "app Visual Studio Code");
+    }
+
+    #[test]
+    fn shares_the_list_between_groups() {
+        assert_eq!(share(9, [20, 20, 20], 20), [4, 2, 3]);
+        assert_eq!(share(9, [20, 0, 0], 20), [9, 0, 0]);
+        assert_eq!(share(9, [1, 0, 20], 1), [1, 0, 8]);
+        assert_eq!(share(9, [20, 1, 1], 20), [7, 1, 1]);
+        assert_eq!(share(5, [20, 20, 20], 20), [4, 1, 0]);
+        assert_eq!(share(0, [1, 1, 1], 1), [0, 0, 0]);
+        // Guessed apps only fill what is left.
+        assert_eq!(share(9, [1, 20, 20], 5), [1, 5, 3]);
+        assert_eq!(share(9, [1, 1, 1], 5), [5, 1, 1]);
+        let engine = engine(&["1+1 app"]);
+        assert_eq!(listed(&engine, "1+1", &[], 1), ["=2"]);
+        assert_eq!(listed(&engine, "1+1", &[], 2), ["=2", "app 1+1 app"]);
     }
 }

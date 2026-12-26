@@ -4,12 +4,15 @@ import SiftBridge
 
 @Observable
 final class SearchModel {
-    static let maxResults = 8
+    static let maxResults = 9
 
     var query = "" {
         didSet { if query != oldValue { queryChanged() } }
     }
     private(set) var results: [SearchResult] = []
+    /// Group titles by the index of the result they stand above. Empty if
+    /// there is only one group, which needs none.
+    private(set) var headers: [Int: String] = [:]
     var selection = 0
 
     @ObservationIgnored var onResultsChanged: () -> Void = {}
@@ -39,7 +42,7 @@ final class SearchModel {
         case .calculation(let value):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
-        case .app(_, let path), .file(_, let path):
+        case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
         }
         return true
@@ -78,11 +81,34 @@ final class SearchModel {
         selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
     }
 
+    private static func headers(for results: [SearchResult]) -> [Int: String] {
+        let titles = results.map(\.groupTitle)
+        guard Set(titles).count > 1 else { return [:] }
+        var headers: [Int: String] = [:]
+        for (index, title) in titles.enumerated() where index == 0 || titles[index - 1] != title {
+            headers[index] = title
+        }
+        return headers
+    }
+
     // Runs on the main thread: ranking what is already in memory is fast.
     private func updateResults() {
         let started = ContinuousClock.now
         results = engine.search(query: query, files: files, limit: UInt32(Self.maxResults))
+        headers = Self.headers(for: results)
         logger.debug("Ranking took \(String(describing: ContinuousClock.now - started))")
         onResultsChanged()
+    }
+}
+
+private extension SearchResult {
+    /// Nil for a calculation, which speaks for itself.
+    var groupTitle: String? {
+        switch self {
+        case .calculation: nil
+        case .app: "Apps"
+        case .folder: "Folders"
+        case .file: "Files"
+        }
     }
 }

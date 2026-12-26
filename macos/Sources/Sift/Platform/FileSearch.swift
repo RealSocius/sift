@@ -71,7 +71,10 @@ final class FileSearch {
     private static func files(matching pattern: String) -> [Item] {
         // "cd" ignores case and accents.
         let condition = "kMDItemFSName == \"\(pattern)\"cd"
-        guard let query = MDQueryCreate(kCFAllocatorDefault, condition as CFString, nil, nil) else {
+        // Fetching the type with the results is much faster than asking each
+        // item. Spotlight doesn't offer paths this way.
+        let attributes = [kMDItemContentType] as CFArray
+        guard let query = MDQueryCreate(kCFAllocatorDefault, condition as CFString, attributes, nil) else {
             logger.error("Spotlight rejected a file query")
             return []
         }
@@ -87,8 +90,15 @@ final class FileSearch {
             guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, !isClutter(path) else {
                 return nil
             }
-            return Item(name: (path as NSString).lastPathComponent, path: path)
+            // Documents that are really folders, such as .numbers, have their own type.
+            let isFolder = value(of: kMDItemContentType, at: index, in: query) == "public.folder"
+            return Item(name: (path as NSString).lastPathComponent, path: path, isFolder: isFolder)
         }
+    }
+
+    private static func value(of attribute: CFString, at index: Int, in query: MDQuery) -> String? {
+        guard let pointer = MDQueryGetAttributeValueOfResultAtIndex(query, attribute, index) else { return nil }
+        return Unmanaged<CFTypeRef>.fromOpaque(pointer).takeUnretainedValue() as? String
     }
 
     private static let library = NSHomeDirectory() + "/Library/"

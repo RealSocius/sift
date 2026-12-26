@@ -16,7 +16,9 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     for result in results {
         switch result {
         case .calculation(let value): print("= \(value)")
-        case .app(let name, let path), .file(let name, let path): print("\(name)\t\(path)")
+        case .app(let name, let path): print("app\t\(name)\t\(path)")
+        case .folder(let name, let path): print("folder\t\(name)\t\(path)")
+        case .file(let name, let path): print("file\t\(name)\t\(path)")
         }
     }
     print("\(apps.count) apps in \(discovery), \(files.count) files in \(spotlight), ranking \(search)")

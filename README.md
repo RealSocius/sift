@@ -20,6 +20,7 @@
 ## Highlights
 
 - **Finds apps, files, and folders** as you type, and forgives typos in app names.
+- **Keeps results tidy** in groups: apps first, then folders and files.
 - **Calculates** right in the search bar and copies the result.
 - **Learns what you use.** What you open often and recently ranks higher.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
@@ -109,7 +110,9 @@ Turn off **Launch at login** in the settings, quit Sift from the menu bar, and m
 | [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, usage history, and the calculator, without any macOS APIs |
 | [`crates/sift-bridge`](crates/sift-bridge) | Rust | Connects the two through [UniFFI](https://github.com/mozilla/uniffi-rs) |
 
-Exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use.
+Results come in groups: apps, folders, then files. Apps move below the others only if their name is a rough match and a file fits better.
+
+Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use.
 
 App search should stay under 10 ms, and the first results should appear within 50 ms.
 

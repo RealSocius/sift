@@ -10,7 +10,7 @@ final class SearchPanel: NSPanel {
     init(model: SearchModel) {
         self.model = model
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: SearchView.width, height: SearchView.height(rows: 0)),
+            contentRect: NSRect(x: 0, y: 0, width: SearchView.width, height: SearchView.height(rows: 0, headers: 0)),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -83,7 +83,7 @@ final class SearchPanel: NSPanel {
         let mouse = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? .main else { return }
         let area = screen.visibleFrame
-        let height = SearchView.height(rows: model.results.count)
+        let height = SearchView.height(rows: model.results.count, headers: model.headers.count)
         let top = area.maxY - area.height * 0.2
         setFrame(
             NSRect(x: area.midX - SearchView.width / 2, y: top - height, width: SearchView.width, height: height),
@@ -93,7 +93,7 @@ final class SearchPanel: NSPanel {
 
     /// Grows downwards, keeping the search field still.
     private func fitToResults() {
-        let height = SearchView.height(rows: model.results.count)
+        let height = SearchView.height(rows: model.results.count, headers: model.headers.count)
         var newFrame = frame
         newFrame.origin.y = frame.maxY - height
         newFrame.size.height = height

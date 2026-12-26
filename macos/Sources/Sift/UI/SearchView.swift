@@ -6,10 +6,12 @@ struct SearchView: View {
     static let width: CGFloat = 640
     private static let fieldHeight: CGFloat = 60
     private static let rowHeight: CGFloat = 44
+    private static let headerHeight: CGFloat = 32
     private static let listPadding: CGFloat = 8
 
-    static func height(rows: Int) -> CGFloat {
-        rows == 0 ? fieldHeight : fieldHeight + CGFloat(rows) * rowHeight + listPadding * 2
+    static func height(rows: Int, headers: Int) -> CGFloat {
+        guard rows > 0 else { return fieldHeight }
+        return fieldHeight + CGFloat(rows) * rowHeight + CGFloat(headers) * headerHeight + listPadding * 2
     }
 
     @Bindable var model: SearchModel
@@ -34,6 +36,10 @@ struct SearchView: View {
             if !model.results.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(model.results.enumerated()), id: \.offset) { index, result in
+                        if let title = model.headers[index] {
+                            GroupHeader(title: title, hasLine: index > 0)
+                                .frame(height: Self.headerHeight)
+                        }
                         ResultRow(result: result, isSelected: index == model.selection)
                             .frame(height: Self.rowHeight)
                             .contentShape(Rectangle())
@@ -50,6 +56,24 @@ struct SearchView: View {
         .background(.regularMaterial)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .onAppear { isFieldFocused = true }
+    }
+}
+
+private struct GroupHeader: View {
+    let title: String
+    let hasLine: Bool
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .top) {
+                if hasLine { Divider() }
+            }
+            .padding(.top, 6)  // Keeps the line off a selected row.
+            .padding(.horizontal, 10)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -74,7 +98,7 @@ private struct ResultRow: View {
                 Text(name)
                 Spacer()
                 hint("Open")
-            case .file(let name, let path):
+            case .folder(let name, let path), .file(let name, let path):
                 Image(nsImage: NSWorkspace.shared.icon(forFile: path))
                     .resizable()
                     .frame(width: 32, height: 32)
