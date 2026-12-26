@@ -51,6 +51,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp macos/.build/release/Sift "$app/Contents/MacOS/Sift"
 strip -S -x "$app/Contents/MacOS/Sift"  # Debug symbols hold local paths too.
 cp macos/Resources/Info.plist "$app/Contents/Info.plist"
+cp macos/Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp scripts/install.sh "$app/Contents/Resources/install.sh"  # For updates.
 codesign --force --sign - "$app"
 echo "Built $app"
