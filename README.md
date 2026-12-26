@@ -25,7 +25,7 @@
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
-- **Learns what you use.** What you open often and recently ranks higher.
+- **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
@@ -100,7 +100,7 @@ Sift searches the names of files in your home folder, not their contents, and us
 
 ### What does Sift store?
 
-Only what you open and how often, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
+What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
 
 ### How do I uninstall it?
 
@@ -116,7 +116,7 @@ Turn off **Launch at login** in the settings, quit Sift from the menu bar, and m
 
 Results come in groups: apps, settings, folders, then files. Apps move below the others only if their name is a rough match and something else fits better, or if you type the full name of a settings page.
 
-Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use.
+Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use. Once you pick the same result twice for a search, it leads for that search until your habit changes.
 
 App search should stay under 10 ms, and the first results should appear within 50 ms.
 

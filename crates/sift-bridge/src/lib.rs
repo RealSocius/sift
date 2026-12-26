@@ -79,9 +79,9 @@ impl SiftEngine {
         self.lock().set_settings(pages.collect());
     }
 
-    /// Notes that the user opened the app or file at `path`.
-    pub fn record_use(&self, path: String) -> Result<(), SiftError> {
-        Ok(self.lock().record_use(&path, now())?)
+    /// Notes that the user opened what is at `path` after typing `query`.
+    pub fn record_use(&self, path: String, query: String) -> Result<(), SiftError> {
+        Ok(self.lock().record_use(&path, &query, now())?)
     }
 
     /// Forgets everything the user opened.

@@ -80,7 +80,7 @@ struct SettingsView: View {
                 .confirmationDialog("Clear usage history?", isPresented: $model.isConfirmingClear) {
                     Button("Clear History", role: .destructive) { model.clearHistory() }
                 } message: {
-                    Text("Sift forgets what you open often. You can’t undo this.")
+                    Text("Sift forgets what you open and what you typed to find it. You can’t undo this.")
                 }
         } label: {
             Text("Usage history")

@@ -45,24 +45,24 @@ final class SearchModel {
         case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
         case .setting(_, let path):
-            if SettingsPages.open(path) { recordUse(path) }
+            if SettingsPages.open(path) { recordUse(path, query: query) }
         }
         return true
     }
 
     private func open(_ path: String) {
-        NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [weak self] _, error in
+        NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [weak self, query] _, error in
             if let error {
                 logger.error("Could not open an item: \(error.localizedDescription)")
                 return
             }
-            self?.recordUse(path)
+            self?.recordUse(path, query: query)
         }
     }
 
-    private func recordUse(_ path: String) {
+    private func recordUse(_ path: String, query: String) {
         do {
-            try engine.recordUse(path: path)
+            try engine.recordUse(path: path, query: query)
         } catch {
             logger.error("Could not save usage: \(error.localizedDescription)")
         }

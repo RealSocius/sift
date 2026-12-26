@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, mem::discriminant, path::Path};
 
 use crate::{calculator, matching::{is_confident, is_exact, Query}, usage::History};
 
@@ -29,6 +29,17 @@ pub enum SearchResult {
     File { file: Item },
 }
 
+impl SearchResult {
+    /// `None` for a calculation.
+    fn path(&self) -> Option<&str> {
+        match self {
+            Self::Calculation { .. } => None,
+            Self::App { app: item } | Self::Folder { folder: item } | Self::File { file: item } => Some(&item.path),
+            Self::Setting { page } => Some(&page.path),
+        }
+    }
+}
+
 /// Holds apps and usage history in memory and answers queries. Times are
 /// Unix seconds, passed in so that ranking can be tested.
 #[derive(Default)]
@@ -52,9 +63,11 @@ impl Engine {
         self.settings = pages;
     }
 
-    /// Notes that the user opened the app or file at `path`.
-    pub fn record_use(&mut self, path: &str, now: i64) -> rusqlite::Result<()> {
-        self.history.record(path, now)
+    /// Notes that the user opened the app, page, folder or file at `path`
+    /// after typing `query`.
+    pub fn record_use(&mut self, path: &str, query: &str, now: i64) -> rusqlite::Result<()> {
+        self.history.record(path, now)?;
+        self.history.record_choice(query, path, now)
     }
 
     pub fn clear_history(&mut self) -> rusqlite::Result<()> {
@@ -62,7 +75,8 @@ impl Engine {
     }
 
     /// A calculation, then apps, settings, folders and files, each group with its best
-    /// first and at most `limit` results in all. `files` are candidates found
+    /// first and at most `limit` results in all. What the user keeps picking
+    /// for this very search leads, along with its group. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
     /// from an earlier query are fine.
     pub fn search(&self, input: &str, files: &[Item], limit: usize, now: i64) -> Vec<SearchResult> {
@@ -114,6 +128,14 @@ impl Engine {
         // Beside a confident match, guesses only fill space nothing else needs.
         let wanted = if apps_lead && confident == 0 { apps.len() } else { confident };
 
+        let favorite = self.history.favorite(input, now);
+        let is_favorite = |path: &str| favorite == Some(path);
+        let app_pinned = pin(&mut apps, |app| is_favorite(&app.path));
+        pin(&mut settings, |page| is_favorite(&page.path));
+        pin(&mut folders, |folder| is_favorite(&folder.path));
+        pin(&mut documents, |file| is_favorite(&file.path));
+        let wanted = wanted.max(usize::from(app_pinned));
+
         let limit = limit - usize::from(calculation.is_some()).min(limit);
         const MAX_SETTINGS: usize = 2;
         settings.truncate(MAX_SETTINGS.min(limit));
@@ -127,15 +149,26 @@ impl Engine {
             .take(folder_count)
             .map(|(_, folder)| SearchResult::Folder { folder: folder.clone() })
             .chain(documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() }));
-        let results = calculation.into_iter();
-        if !apps_lead {
-            results.chain(settings).chain(others).chain(apps).collect()
+        let mut results: Vec<SearchResult> = if !apps_lead {
+            settings.chain(others).chain(apps).collect()
         } else if settings_lead {
-            results.chain(settings).chain(apps).chain(others).collect()
+            settings.chain(apps).chain(others).collect()
         } else {
-            results.chain(apps).chain(settings).chain(others).collect()
+            apps.chain(settings).chain(others).collect()
+        };
+        if let Some(group) = results.iter().find(|result| result.path().is_some_and(is_favorite)).map(discriminant) {
+            results.sort_by_key(|result| discriminant(result) != group);
         }
+        calculation.into_iter().chain(results).collect()
     }
+}
+
+/// Moves the item that `is_pinned` accepts to the front. Returns whether there
+/// is one.
+fn pin<T>(group: &mut [(f64, &T)], is_pinned: impl Fn(&T) -> bool) -> bool {
+    let Some(index) = group.iter().position(|(_, item)| is_pinned(item)) else { return false };
+    group[..=index].rotate_right(1);
+    true
 }
 
 /// How many apps, folders and files to show. Each group gets up to its usual
@@ -267,7 +300,7 @@ mod tests {
     fn usage_reorders_similar_matches() {
         let mut engine = engine(&["Notes", "Notion", "Keynote"]);
         assert_eq!(top(&engine, "not").as_deref(), Some("Notes"));
-        engine.record_use(&app_path("Notion"), 0).unwrap();
+        engine.record_use(&app_path("Notion"), "", 0).unwrap();
         assert_eq!(top(&engine, "not").as_deref(), Some("Notion"));
         // An exact name still wins.
         assert_eq!(top(&engine, "notes").as_deref(), Some("Notes"));
@@ -302,7 +335,7 @@ mod tests {
         assert_eq!(listed(&engine, "note", &files, 9), expected);
         // Usage only counts within a group.
         for _ in 0..50 {
-            engine.record_use("/u/note.txt", 0).unwrap();
+            engine.record_use("/u/note.txt", "", 0).unwrap();
         }
         assert_eq!(listed(&engine, "note", &files, 9)[..3], expected[..3]);
     }
@@ -317,9 +350,36 @@ mod tests {
         engine.set_apps(vec![item("Visual Studio Code", &app_path("Visual Studio Code"))]);
         let files = [item("vsc.json", "/u/vsc.json")];
         for _ in 0..20 {
-            engine.record_use(&app_path("Visual Studio Code"), 0).unwrap();
+            engine.record_use(&app_path("Visual Studio Code"), "", 0).unwrap();
         }
         assert_eq!(listed(&engine, "vsc", &files, 9)[0], "app Visual Studio Code");
+    }
+
+    #[test]
+    fn repeated_picks_lead_for_that_search() {
+        let mut engine = engine(&["Calendar", "Calculator", "Magical"]);
+        let files = [folder("California", "/u/California"), item("cal.txt", "/u/cal.txt")];
+        let before = listed(&engine, "cal", &files, 9);
+        assert_eq!(before[0], "app Calendar");
+        engine.record_use(&app_path("Calculator"), "cal", 0).unwrap();
+        engine.record_use(&app_path("Calculator"), "Cal", 0).unwrap();
+        assert_eq!(listed(&engine, "cal", &files, 9)[..2], ["app Calculator", "app Calendar"]);
+        // A folder brings its group along, and nothing gets lost.
+        for _ in 0..5 {
+            engine.record_use("/u/California", "cal", 0).unwrap();
+        }
+        let after = listed(&engine, "cal", &files, 9);
+        assert_eq!(after[..2], ["folder California", "app Calculator"]);
+        assert_eq!(after.len(), before.len());
+        // Before Spotlight has found it, everything else stays in place.
+        assert_eq!(listed(&engine, "cal", &[], 9)[0], "app Calculator");
+        // Even a guess leads once it is a habit, and a calculation still comes first.
+        for _ in 0..2 {
+            engine.record_use(&app_path("Magical"), "mgcl", 0).unwrap();
+            engine.record_use("/u/2*3.txt", "2*3", 0).unwrap();
+        }
+        assert_eq!(listed(&engine, "mgcl", &[item("mgcl.txt", "/u/mgcl.txt")], 9)[0], "app Magical");
+        assert_eq!(listed(&engine, "2*3", &[item("2*3.txt", "/u/2*3.txt")], 9), ["=6", "file 2*3.txt"]);
     }
 
     #[test]
