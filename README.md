@@ -38,10 +38,6 @@ This builds Sift, copies it to `/Applications`, and opens it. Without `--install
 
 To start Sift when you log in, turn on Launch at login in its settings. Open them from the menu bar icon, or press ⌘, while Sift is open.
 
-### Find files in iCloud Drive
-
-macOS hides protected folders, such as iCloud Drive, from Sift until you allow access. In Sift’s settings, click Allow… next to Full Disk Access, turn on Sift, then quit and reopen it. Because Sift isn't signed with an Apple developer certificate, you have to do this again after each update.
-
 ### Use ⌘Space instead
 
 Turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard Shortcuts → Spotlight. Then click the shortcut in Sift's settings and press ⌘Space. Any other combination with ⌘, ⌥, or ⌃ works too.
