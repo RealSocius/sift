@@ -31,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue, onChange: scan)
         // Until the first scan finishes apps are missing from the results.
         scanQueue.async(execute: scan)
+        // These only change with macOS itself.
+        scanQueue.async { [engine] in engine.setSettings(pages: SettingsPages.all()) }
     }
 
     /// Opening Sift again while it runs shows the panel.

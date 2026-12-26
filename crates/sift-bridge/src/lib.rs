@@ -16,10 +16,19 @@ pub struct Item {
     pub is_folder: bool,
 }
 
+/// A page of System Settings. `other_names` are its names in other languages.
+#[derive(uniffi::Record)]
+pub struct SettingsPage {
+    pub name: String,
+    pub other_names: Vec<String>,
+    pub path: String,
+}
+
 #[derive(uniffi::Enum)]
 pub enum SearchResult {
     Calculation { value: String },
     App { name: String, path: String },
+    Setting { name: String, path: String },
     Folder { name: String, path: String },
     File { name: String, path: String },
 }
@@ -62,6 +71,14 @@ impl SiftEngine {
         self.lock().set_apps(into_core(apps));
     }
 
+    /// Replaces the set of settings pages to search.
+    pub fn set_settings(&self, pages: Vec<SettingsPage>) {
+        let pages = pages.into_iter().map(|SettingsPage { name, other_names, path }| {
+            sift_core::SettingsPage { name, other_names, path }
+        });
+        self.lock().set_settings(pages.collect());
+    }
+
     /// Notes that the user opened the app or file at `path`.
     pub fn record_use(&self, path: String) -> Result<(), SiftError> {
         Ok(self.lock().record_use(&path, now())?)
@@ -79,6 +96,7 @@ impl SiftEngine {
             .map(|result| match result {
                 sift_core::SearchResult::Calculation { value } => SearchResult::Calculation { value },
                 sift_core::SearchResult::App { app } => SearchResult::App { name: app.name, path: app.path },
+                sift_core::SearchResult::Setting { page } => SearchResult::Setting { name: page.name, path: page.path },
                 sift_core::SearchResult::Folder { folder } => SearchResult::Folder { name: folder.name, path: folder.path },
                 sift_core::SearchResult::File { file } => SearchResult::File { name: file.name, path: file.path },
             })

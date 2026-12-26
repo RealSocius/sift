@@ -21,6 +21,11 @@ pub fn is_confident(score: f64) -> bool {
     score >= WORD_PREFIX
 }
 
+/// Whether the query is the whole name. Usage never lifts other matches here.
+pub fn is_exact(score: f64) -> bool {
+    score >= EXACT
+}
+
 /// Puts an app ahead of a file that matches equally well.
 const FILE_PENALTY: f64 = 150.0;
 
@@ -70,6 +75,17 @@ impl Query {
             .literal(&lower)
             .or_else(|| (!self.text.is_empty() && lower.contains(&self.text)).then_some(SUBSTRING))?;
         Some(score - FILE_PENALTY)
+    }
+
+    /// Scores the name of a settings page. Guesses would only get in the way,
+    /// and so would single letters.
+    pub fn score_setting(&self, name: &str) -> Option<f64> {
+        if self.chars.len() < 2 {
+            return None;
+        }
+        let lower = name.to_lowercase();
+        // "wifi" finds "Wi-Fi".
+        self.literal(&lower).or_else(|| self.literal(&lower.replace('-', "")))
     }
 
     /// Exact, prefix and word-prefix matches. `lower` must be lowercase.

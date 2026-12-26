@@ -22,7 +22,8 @@
 ## Highlights
 
 - **Finds apps, files, and folders** as you type, and forgives typos in app names.
-- **Keeps results tidy** in groups: apps first, then folders and files.
+- **Opens System Settings** on the right page, in any language your Mac uses.
+- **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
 - **Learns what you use.** What you open often and recently ranks higher.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
@@ -73,6 +74,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | Type | Get |
 |---|---|
 | `safa` or `sfaari` | Safari |
+| `bluetooth` | That page of System Settings |
 | `readme` | Files and folders with that in their name |
 | `120 / 4` | 30 |
 | `sqrt(9) + 2^3` | 11 |
@@ -112,7 +114,7 @@ Turn off **Launch at login** in the settings, quit Sift from the menu bar, and m
 | [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, usage history, and the calculator, without any macOS APIs |
 | [`crates/sift-bridge`](crates/sift-bridge) | Rust | Connects the two through [UniFFI](https://github.com/mozilla/uniffi-rs) |
 
-Results come in groups: apps, folders, then files. Apps move below the others only if their name is a rough match and a file fits better.
+Results come in groups: apps, settings, folders, then files. Apps move below the others only if their name is a rough match and something else fits better, or if you type the full name of a settings page.
 
 Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use.
 
@@ -138,6 +140,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Launch at login
 - [x] Settings window and updates
 - [x] Detecting newly installed and removed apps
+- [x] Pages of System Settings
 - [ ] Reveal in Finder and copy path
 - [ ] Typed paths like `~/Developer`
 - [ ] Notarized download

@@ -6,5 +6,5 @@ mod engine;
 mod matching;
 mod usage;
 
-pub use engine::{Engine, Item, SearchResult};
+pub use engine::{Engine, Item, SearchResult, SettingsPage};
 pub use rusqlite::Error as HistoryError;

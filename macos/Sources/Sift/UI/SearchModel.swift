@@ -44,21 +44,27 @@ final class SearchModel {
             NSPasteboard.general.setString(value, forType: .string)
         case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
+        case .setting(_, let path):
+            if SettingsPages.open(path) { recordUse(path) }
         }
         return true
     }
 
     private func open(_ path: String) {
-        NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [engine] _, error in
+        NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [weak self] _, error in
             if let error {
                 logger.error("Could not open an item: \(error.localizedDescription)")
                 return
             }
-            do {
-                try engine.recordUse(path: path)
-            } catch {
-                logger.error("Could not save usage: \(error.localizedDescription)")
-            }
+            self?.recordUse(path)
+        }
+    }
+
+    private func recordUse(_ path: String) {
+        do {
+            try engine.recordUse(path: path)
+        } catch {
+            logger.error("Could not save usage: \(error.localizedDescription)")
         }
     }
 
@@ -107,6 +113,7 @@ private extension SearchResult {
         switch self {
         case .calculation: nil
         case .app: "Apps"
+        case .setting: "Settings"
         case .folder: "Folders"
         case .file: "Files"
         }

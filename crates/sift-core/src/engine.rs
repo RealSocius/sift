@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::Path};
 
-use crate::{calculator, matching::{is_confident, Query}, usage::History};
+use crate::{calculator, matching::{is_confident, is_exact, Query}, usage::History};
 
 /// An app, a folder or a file.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,10 +11,20 @@ pub struct Item {
     pub is_folder: bool,
 }
 
+/// A page of the system's settings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsPage {
+    pub name: String,
+    /// What it is called in other languages the user may search in.
+    pub other_names: Vec<String>,
+    pub path: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchResult {
     Calculation { value: String },
     App { app: Item },
+    Setting { page: SettingsPage },
     Folder { folder: Item },
     File { file: Item },
 }
@@ -24,17 +34,22 @@ pub enum SearchResult {
 #[derive(Default)]
 pub struct Engine {
     apps: Vec<Item>,
+    settings: Vec<SettingsPage>,
     history: History,
 }
 
 impl Engine {
     /// Keeps usage history in the SQLite database at `path`.
     pub fn with_history(path: &Path) -> rusqlite::Result<Self> {
-        Ok(Self { apps: Vec::new(), history: History::open(path)? })
+        Ok(Self { history: History::open(path)?, ..Self::default() })
     }
 
     pub fn set_apps(&mut self, apps: Vec<Item>) {
         self.apps = apps;
+    }
+
+    pub fn set_settings(&mut self, pages: Vec<SettingsPage>) {
+        self.settings = pages;
     }
 
     /// Notes that the user opened the app or file at `path`.
@@ -46,7 +61,7 @@ impl Engine {
         self.history.clear()
     }
 
-    /// A calculation, then apps, folders and files, each group with its best
+    /// A calculation, then apps, settings, folders and files, each group with its best
     /// first and at most `limit` results in all. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
     /// from an earlier query are fine.
@@ -62,6 +77,16 @@ impl Engine {
                 apps.push((score + self.history.boost(&app.path, now), app));
             }
         }
+        let mut settings: Vec<(f64, &SettingsPage)> = self
+            .settings
+            .iter()
+            .filter_map(|page| {
+                let names = std::iter::once(&page.name).chain(&page.other_names);
+                let score = names.filter_map(|name| query.score_setting(name)).max_by(f64::total_cmp)?;
+                Some((score + self.history.boost(&page.path, now), page))
+            })
+            .collect();
+        settings.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
         let mut folders = Vec::new();
         let mut documents = Vec::new();
         for file in files {
@@ -81,24 +106,34 @@ impl Engine {
         // files arrive late. The exception is a mere guess at an app's name.
         let best = |group: &[(f64, &Item)]| group.first().map_or(0.0, |(score, _)| *score);
         let confident = apps.iter().take_while(|(score, _)| is_confident(*score)).count();
-        let apps_lead = confident > 0 || best(&apps) >= best(&folders).max(best(&documents));
+        let best_setting = settings.first().map_or(0.0, |(score, _)| *score);
+        let apps_lead =
+            confident > 0 || best(&apps) >= best(&folders).max(best(&documents)).max(best_setting);
+        // "bluetooth" means that page, not Bluetooth File Exchange.
+        let settings_lead = is_exact(best_setting) && !is_exact(best(&apps));
         // Beside a confident match, guesses only fill space nothing else needs.
         let wanted = if apps_lead && confident == 0 { apps.len() } else { confident };
 
         let limit = limit - usize::from(calculation.is_some()).min(limit);
+        const MAX_SETTINGS: usize = 2;
+        settings.truncate(MAX_SETTINGS.min(limit));
+        let limit = limit - settings.len();
         let [app_count, folder_count, file_count] =
             share(limit, [wanted, folders.len(), documents.len()], apps.len());
         let apps = apps.into_iter().take(app_count).map(|(_, app)| SearchResult::App { app: app.clone() });
+        let settings = settings.into_iter().map(|(_, page)| SearchResult::Setting { page: page.clone() });
         let others = folders
             .into_iter()
             .take(folder_count)
             .map(|(_, folder)| SearchResult::Folder { folder: folder.clone() })
             .chain(documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() }));
         let results = calculation.into_iter();
-        if apps_lead {
-            results.chain(apps).chain(others).collect()
+        if !apps_lead {
+            results.chain(settings).chain(others).chain(apps).collect()
+        } else if settings_lead {
+            results.chain(settings).chain(apps).chain(others).collect()
         } else {
-            results.chain(others).chain(apps).collect()
+            results.chain(apps).chain(settings).chain(others).collect()
         }
     }
 }
@@ -194,6 +229,7 @@ mod tests {
         engine.search(query, files, 5, 0).into_iter().next().map(|result| match result {
             SearchResult::Calculation { value } => value,
             SearchResult::App { app } => app.name,
+            SearchResult::Setting { page } => page.name,
             SearchResult::Folder { folder } => folder.path,
             SearchResult::File { file } => file.path,
         })
@@ -251,6 +287,7 @@ mod tests {
         let line = |result| match result {
             SearchResult::Calculation { value } => format!("={value}"),
             SearchResult::App { app } => format!("app {}", app.name),
+            SearchResult::Setting { page } => format!("setting {}", page.name),
             SearchResult::Folder { folder } => format!("folder {}", folder.name),
             SearchResult::File { file } => format!("file {}", file.name),
         };
@@ -295,6 +332,27 @@ mod tests {
         // Typed in full, every copy counts.
         files.push(item("reads.ts.bak", "/u/reads.ts.bak"));
         assert_eq!(listed(&engine, "Reads.ts", &files, 6)[..5], ["file reads.ts"; 5]);
+    }
+
+    #[test]
+    fn finds_settings_in_any_language() {
+        let mut engine = engine(&["Keyboard Maestro", "Sound Studio", "Tasks"]);
+        let page = |name: &str, other: &str| SettingsPage {
+            name: name.into(),
+            other_names: vec![other.into()],
+            path: format!("/S/{name}.appex"),
+        };
+        engine.set_settings(vec![page("Keyboard", "Tastatur"), page("Sound", "Ton"), page("Wi-Fi", "WLAN")]);
+        let files = [folder("keyboards", "/u/keyboards"), item("keyboard.txt", "/u/keyboard.txt")];
+        let expected = ["app Keyboard Maestro", "setting Keyboard", "folder keyboards", "file keyboard.txt"];
+        assert_eq!(listed(&engine, "keyb", &files, 9), expected);
+        assert_eq!(listed(&engine, "tastatur", &[], 9), ["setting Keyboard"]);
+        assert_eq!(listed(&engine, "wlan", &[], 9), ["setting Wi-Fi"]);
+        assert_eq!(listed(&engine, "wifi", &[], 9), ["setting Wi-Fi"]);
+        // The full name of a page beats an app that only starts with it.
+        assert_eq!(listed(&engine, "keyboard", &[], 9), ["setting Keyboard", "app Keyboard Maestro"]);
+        // One letter fits too many pages.
+        assert_eq!(listed(&engine, "w", &[], 9), Vec::<String>::new());
     }
 
     #[test]

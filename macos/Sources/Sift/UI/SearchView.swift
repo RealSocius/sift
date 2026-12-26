@@ -98,6 +98,18 @@ private struct ResultRow: View {
                 Text(name)
                 Spacer()
                 hint("Open")
+            case .setting(let name, let path):
+                Image(nsImage: SettingsPages.icon(path))
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                    Text("System Settings")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                hint("Open")
             case .folder(let name, let path), .file(let name, let path):
                 Image(nsImage: NSWorkspace.shared.icon(forFile: path))
                     .resizable()
