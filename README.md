@@ -141,6 +141,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Settings window and updates
 - [x] Detecting newly installed and removed apps
 - [x] Pages of System Settings
+- [ ] Do not rely on Spotlight index
 - [ ] Reveal in Finder and copy path
 - [ ] Typed paths like `~/Developer`
 - [ ] Notarized download
