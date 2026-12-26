@@ -1,0 +1,22 @@
+[package]
+name = "sift-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+# staticlib is linked into the app; cdylib is read by the bindings generator.
+crate-type = ["staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+sift-core = { path = "../sift-core" }
+# 0.32 and later need Rust 1.88 for the bindings generator.
+uniffi = "0.31"
