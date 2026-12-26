@@ -25,18 +25,19 @@ struct ClutterFilter {
     private var projects: [Substring: Bool] = [:]
 
     mutating func isClutter(_ path: String) -> Bool {
-        if path.contains("/.") || path.contains("/go/pkg/mod/")
-            || path.hasSuffix(".app") || path.contains(".app/")
-            || (path.hasPrefix(Self.library) && !path.hasPrefix(Self.iCloudDrive)) {
-            return true
-        }
-        // Only the folders around the item: a folder named "build" itself can
-        // still be found.
-        for folder in path.split(separator: "/").dropLast() {
+        if path.hasPrefix(Self.library), !path.hasPrefix(Self.iCloudDrive) { return true }
+        // Compares bytes, because this runs for thousands of paths per search.
+        let parts = path.utf8.split(separator: UInt8(ascii: "/"))
+        for (index, part) in parts.enumerated() {
+            if part.first == UInt8(ascii: ".") || part.suffix(4).elementsEqual(".app".utf8) { return true }
+            // Only the folders around the item: a folder named "build" itself
+            // can still be found.
+            guard index < parts.count - 1 else { break }
+            let folder = Substring(part)
             if Self.generated.contains(folder) { return true }
-            if Self.generatedInProjects.contains(folder), isProject(path[..<folder.startIndex]) { return true }
+            if Self.generatedInProjects.contains(folder), isProject(path[..<part.startIndex]) { return true }
         }
-        return false
+        return path.contains("/go/pkg/mod/")
     }
 
     /// `folder` ends in a slash.

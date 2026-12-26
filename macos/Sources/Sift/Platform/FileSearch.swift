@@ -28,7 +28,9 @@ final class FileSearch {
             var found: [Item] = []
             for pattern in Self.patterns(for: text) {
                 guard isLatest(id) else { return }
-                found += Self.files(matching: pattern)
+                // Frees Spotlight's results right away, not whenever the thread ends.
+                found += autoreleasepool { Self.files(matching: pattern) { self.isLatest(id) } }
+                guard isLatest(id) else { return }
                 let items = Self.unique(found)
                 DispatchQueue.main.async {
                     if self.isLatest(id) { onResults(items) }
@@ -46,7 +48,7 @@ final class FileSearch {
     static func searchNow(_ text: String) -> [Item] {
         let text = text.trimmingCharacters(in: .whitespaces)
         guard text.count >= minimumLength else { return [] }
-        return unique(patterns(for: text).flatMap(files(matching:)))
+        return unique(patterns(for: text).flatMap { files(matching: $0) })
     }
 
     private func isLatest(_ id: Int) -> Bool {
@@ -68,7 +70,8 @@ final class FileSearch {
         return items.filter { seen.insert($0.path).inserted }
     }
 
-    private static func files(matching pattern: String) -> [Item] {
+    /// Gives up once `isWanted` turns false.
+    private static func files(matching pattern: String, isWanted: () -> Bool = { true }) -> [Item] {
         // "cd" ignores case and accents.
         let condition = "kMDItemFSName == \"\(pattern)\"cd"
         // Fetching the type with the results is much faster than asking each
@@ -84,13 +87,14 @@ final class FileSearch {
             logger.error("Spotlight could not run a file query")
             return []
         }
+        guard isWanted() else { return [] }
         var filter = ClutterFilter()
         return (0..<MDQueryGetResultCount(query)).compactMap { index in
             guard let pointer = MDQueryGetResultAtIndex(query, index) else { return nil }
             let item = Unmanaged<MDItem>.fromOpaque(pointer).takeUnretainedValue()
-            guard let path = MDItemCopyAttribute(item, kMDItemPath) as? String, !filter.isClutter(path) else {
-                return nil
-            }
+            guard var path = MDItemCopyAttribute(item, kMDItemPath) as? String else { return nil }
+            path.makeContiguousUTF8()  // Reading Spotlight's own strings is slow.
+            guard !filter.isClutter(path) else { return nil }
             // Documents that are really folders, such as .numbers, have their own type.
             let isFolder = value(of: kMDItemContentType, at: index, in: query) == "public.folder"
             return Item(name: (path as NSString).lastPathComponent, path: path, isFolder: isFolder)
