@@ -1,32 +1,57 @@
+<div align="center">
+
 # Sift
 
-A fast, minimal, keyboard-first launcher for macOS. Everything runs on your Mac: no account and no cloud. Sift goes online only when you check for updates.
+**A fast, minimal, keyboard-first launcher for macOS.**
 
-Press ⌥Space, type, and hit Enter.
+[![Release](https://img.shields.io/github/v/release/vincenzoauricchio/sift)](https://github.com/vincenzoauricchio/sift/releases/latest)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)](#install)
+[![License: MIT](https://img.shields.io/github/license/vincenzoauricchio/sift)](LICENSE)
 
-| Type | Get |
-|---|---|
-| `safa` or `sfaari` | Safari |
-| `readme` | Files and folders with that in their name |
-| `120 / 4` or `sqrt(9)` | 30 or 3, copied with Enter |
+[Install](#install) · [Usage](#usage) · [FAQ](#faq) · [How it works](#how-it-works) · [Roadmap](#roadmap)
 
-What you open often and recently ranks higher. Sift is in early development.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
+  <img src="docs/images/search-light.png" width="640" alt="Sift showing apps, files, and folders that match “cal”">
+</picture>
+
+</div>
+
+## Highlights
+
+- **Finds apps, files, and folders** as you type, and forgives typos in app names.
+- **Calculates** right in the search bar and copies the result.
+- **Learns what you use.** What you open often and recently ranks higher.
+- **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
+- **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
+
+Sift is in early development.
 
 ## Install
 
-Requires macOS 14+.
-
-**Install or update** (Apple silicon):
+Requires macOS 14 or later on Apple silicon. Run this in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/vincenzoauricchio/sift/main/scripts/install.sh | bash
 ```
 
-This puts the latest release in `/Applications` and opens it. After that, you can update from Sift's settings.
+This puts the [latest release](https://github.com/vincenzoauricchio/sift/releases/latest) in `/Applications` and opens it. To update later, choose **Check for Updates** in Sift's settings, or run the command again.
 
-You can also get the zip from [Releases](https://github.com/vincenzoauricchio/sift/releases) and move Sift to `/Applications` yourself. The app isn't notarized, so macOS then blocks it the first time. To allow it, go to System Settings → Privacy & Security and choose Open Anyway.
+<details>
+<summary>Download it yourself</summary>
 
-**Build from source**, with Rust 1.87+ and the Xcode Command Line Tools:
+<br>
+
+Get the zip from [Releases](https://github.com/vincenzoauricchio/sift/releases/latest), unzip it, and move Sift to `/Applications`. macOS blocks it the first time, because the app isn't notarized. To allow it, go to System Settings → Privacy & Security and choose **Open Anyway**.
+
+</details>
+
+<details>
+<summary>Build from source</summary>
+
+<br>
+
+You need Rust 1.87+ and the Xcode Command Line Tools.
 
 ```sh
 git clone https://github.com/vincenzoauricchio/sift.git
@@ -36,42 +61,80 @@ cd sift
 
 This builds Sift, copies it to `/Applications`, and opens it. Without `--install` it only builds `build/Sift.app`.
 
-To start Sift when you log in, turn on Launch at login in its settings. Open them from the menu bar icon, or press ⌘, while Sift is open.
+</details>
 
-### Use ⌘Space instead
+## Usage
 
-Turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard Shortcuts → Spotlight. Then click the shortcut in Sift's settings and press ⌘Space. Any other combination with ⌘, ⌥, or ⌃ works too.
+Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 
-## Develop
+| Type | Get |
+|---|---|
+| `safa` or `sfaari` | Safari |
+| `readme` | Files and folders with that in their name |
+| `120 / 4` | 30 |
+| `sqrt(9) + 2^3` | 11 |
 
-Run the core tests with `cargo test`. To see results and timings without the UI:
+| Press | To |
+|---|---|
+| <kbd>↑</kbd> <kbd>↓</kbd> | Move through the results |
+| <kbd>↩</kbd> | Open the result, or copy a calculation |
+| <kbd>esc</kbd> | Close Sift |
+| <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
-```sh
-build/Sift.app/Contents/MacOS/Sift --query "safari"
-```
+In the settings you can change the shortcut, launch Sift at login, turn off file search, and clear your usage history. They're also in the menu bar, under the magnifying glass.
+
+## FAQ
+
+### Can I use ⌘Space instead?
+
+Yes. First turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard Shortcuts → Spotlight. Then click the shortcut in Sift's settings and press <kbd>⌘</kbd> <kbd>Space</kbd>. Any other combination with ⌘, ⌥, or ⌃ works too.
+
+### Why doesn't Sift find a file?
+
+Sift searches the names of files in your home folder, not their contents, and uses Spotlight's index to do it. It leaves out hidden files, `~/Library`, and package folders such as `node_modules`. File names need to match without typos.
+
+### What does Sift store?
+
+Only what you open and how often, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
+
+### How do I uninstall it?
+
+Turn off **Launch at login** in the settings, quit Sift from the menu bar, and move it to the Trash. To remove your usage history too, delete `~/Library/Application Support/Sift`.
 
 ## How it works
 
-- **`macos/`** (Swift): the UI and every macOS API, including the hotkey, app discovery, Spotlight, and launching.
-- **`crates/sift-core`** (Rust): matching, ranking, usage history, and the calculator. It uses no macOS APIs.
-- **`crates/sift-bridge`** (Rust): exposes the core to Swift through UniFFI.
+| Folder | Language | What it does |
+|---|---|---|
+| [`macos/`](macos) | Swift | The interface and every macOS API: shortcut, app discovery, Spotlight, launching |
+| [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, usage history, and the calculator, without any macOS APIs |
+| [`crates/sift-bridge`](crates/sift-bridge) | Rust | Connects the two through [UniFFI](https://github.com/mozilla/uniffi-rs) |
 
-Results rank by exact match, then prefix, word prefix, fuzzy, and typo, plus a boost for usage that halves every two weeks without use. History stays in `~/Library/Application Support/Sift/usage.db`, and you can clear it in the settings.
-
-Files come from Spotlight's index of your home folder and arrive just after apps. They match by name without typo tolerance. Hidden files, `~/Library`, and package caches are left out.
+Exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use.
 
 App search should stay under 10 ms, and the first results should appear within 50 ms.
+
+## Development
+
+```sh
+cargo test          # Test the core
+./scripts/build.sh  # Build build/Sift.app
+
+# Print results and timings without the interface
+build/Sift.app/Contents/MacOS/Sift --query "safari"
+```
+
+Found a bug or missing something? [Open an issue](https://github.com/vincenzoauricchio/sift/issues).
 
 ## Roadmap
 
 - [x] App search, calculator, and keyboard navigation
 - [x] Ranking by how often and how recently you use something
 - [x] File search through Spotlight
-- [x] Detecting newly installed and removed apps
-- [ ] Typed paths like `~/Developer`
-- [ ] Reveal in Finder and copy path
 - [x] Launch at login
-- [x] Settings window
+- [x] Settings window and updates
+- [x] Detecting newly installed and removed apps
+- [ ] Reveal in Finder and copy path
+- [ ] Typed paths like `~/Developer`
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, clipboard history, snippets, sync, or other platforms.
