@@ -6,7 +6,7 @@ import os
 let logger = Logger(subsystem: "dev.sift.Sift", category: "app")
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let engine = SiftEngine()
+    private let engine = UsageHistory.makeEngine()
     private lazy var panel = SearchPanel(model: SearchModel(engine: engine))
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if hotKey == nil {
             logger.error("Could not register Option-Space; use the menu bar icon")
         }
-        // Until the first scan finishes only the calculator has results.
+        // Until the first scan finishes apps are missing from the results.
         DispatchQueue.global(qos: .userInitiated).async { [engine] in
             let apps = AppDiscovery.installedApps()
             engine.setApps(apps: apps)

@@ -1,11 +1,16 @@
 //! The Swift-facing API. Only translates types; logic belongs in sift-core.
 
-use std::sync::{PoisonError, RwLock};
+use std::{
+    path::Path,
+    sync::{Mutex, MutexGuard, PoisonError},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 uniffi::setup_scaffolding!();
 
+/// An app or a file.
 #[derive(uniffi::Record)]
-pub struct AppEntry {
+pub struct Item {
     pub name: String,
     pub path: String,
 }
@@ -14,46 +19,80 @@ pub struct AppEntry {
 pub enum SearchResult {
     Calculation { value: String },
     App { name: String, path: String },
+    File { name: String, path: String },
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum SiftError {
+    #[error("usage history: {reason}")]
+    History { reason: String },
+}
+
+impl From<sift_core::HistoryError> for SiftError {
+    fn from(error: sift_core::HistoryError) -> Self {
+        Self::History { reason: error.to_string() }
+    }
 }
 
 #[derive(uniffi::Object)]
 pub struct SiftEngine {
-    engine: RwLock<sift_core::Engine>,
+    engine: Mutex<sift_core::Engine>,
 }
 
 #[uniffi::export]
 impl SiftEngine {
+    /// Usage history lasts only as long as this object.
     #[uniffi::constructor]
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self { engine: RwLock::default() }
+        Self { engine: Mutex::default() }
+    }
+
+    /// Keeps usage history in a database at `path`, created if missing.
+    #[uniffi::constructor]
+    pub fn with_history(path: String) -> Result<Self, SiftError> {
+        let engine = sift_core::Engine::with_history(Path::new(&path))?;
+        Ok(Self { engine: Mutex::new(engine) })
     }
 
     /// Replaces the set of apps to search.
-    pub fn set_apps(&self, apps: Vec<AppEntry>) {
-        let apps = apps
-            .into_iter()
-            .map(|AppEntry { name, path }| sift_core::App { name, path })
-            .collect();
-        self.engine
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .set_apps(apps);
+    pub fn set_apps(&self, apps: Vec<Item>) {
+        self.lock().set_apps(into_core(apps));
     }
 
-    pub fn search(&self, query: String, limit: u32) -> Vec<SearchResult> {
-        self.engine
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .search(&query, limit as usize)
+    /// Notes that the user opened the app or file at `path`.
+    pub fn record_use(&self, path: String) -> Result<(), SiftError> {
+        Ok(self.lock().record_use(&path, now())?)
+    }
+
+    pub fn search(&self, query: String, files: Vec<Item>, limit: u32) -> Vec<SearchResult> {
+        self.lock()
+            .search(&query, &into_core(files), limit as usize, now())
             .into_iter()
             .map(|result| match result {
                 sift_core::SearchResult::Calculation { value } => SearchResult::Calculation { value },
-                sift_core::SearchResult::App { app } => SearchResult::App {
-                    name: app.name,
-                    path: app.path,
-                },
+                sift_core::SearchResult::App { app } => SearchResult::App { name: app.name, path: app.path },
+                sift_core::SearchResult::File { file } => SearchResult::File { name: file.name, path: file.path },
             })
             .collect()
     }
+}
+
+impl SiftEngine {
+    fn lock(&self) -> MutexGuard<'_, sift_core::Engine> {
+        self.engine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+fn into_core(items: Vec<Item>) -> Vec<sift_core::Item> {
+    items
+        .into_iter()
+        .map(|Item { name, path }| sift_core::Item { name, path })
+        .collect()
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }

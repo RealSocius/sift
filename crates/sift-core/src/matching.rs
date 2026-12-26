@@ -1,17 +1,22 @@
 //! Scores how well a query matches a name.
 //!
 //! Scores sit in bands so the order stays predictable: exact, then prefix,
-//! then start of a later word, then fuzzy, then typo. Usage signals will be
-//! added on top, and may lift a result across bands.
+//! then start of a later word, then fuzzy, then typo. Usage adds a boost on
+//! top (see `usage`), which can lift a result past any band except exact.
 
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
-const EXACT: f64 = 1000.0;
+const EXACT: f64 = 1200.0;
 const PREFIX: f64 = 900.0;
 const WORD_PREFIX: f64 = 800.0;
+/// Files only.
+const SUBSTRING: f64 = 550.0;
 const FUZZY_BASE: f64 = 300.0;
 const FUZZY_RANGE: f64 = 400.0;
 const TYPO: f64 = 250.0;
+
+/// Puts an app ahead of a file that matches equally well.
+const FILE_PENALTY: f64 = 150.0;
 
 /// Fuzzy matches scoring below this share of a perfect match are noise:
 /// the letters are present but scattered.
@@ -37,24 +42,45 @@ impl Query {
         Self { text, chars, perfect, matcher }
     }
 
-    /// Higher is better; `None` means no match.
+    /// Scores an app name. Higher is better; `None` means no match.
     pub fn score(&mut self, name: &str) -> Option<f64> {
+        let lower = name.to_lowercase();
+        if let Some(score) = self.literal(&lower) {
+            return Some(score);
+        }
         if self.chars.is_empty() {
             return None;
         }
+        let name_chars: Vec<char> = lower.chars().collect();
+        let starts = word_starts(&name_chars);
+        self.fuzzy(name).or_else(|| self.typo(&name_chars, &starts))
+    }
+
+    /// Scores a file name. Only literal matches count: Spotlight supplies the
+    /// candidates and can't find any others.
+    pub fn score_file(&self, name: &str) -> Option<f64> {
         let lower = name.to_lowercase();
+        let score = self
+            .literal(&lower)
+            .or_else(|| (!self.text.is_empty() && lower.contains(&self.text)).then_some(SUBSTRING))?;
+        Some(score - FILE_PENALTY)
+    }
+
+    /// Exact, prefix and word-prefix matches. `lower` must be lowercase.
+    fn literal(&self, lower: &str) -> Option<f64> {
+        if self.chars.is_empty() {
+            return None;
+        }
         if lower == self.text {
             return Some(EXACT);
         }
         if lower.starts_with(&self.text) {
             return Some(PREFIX);
         }
-        let name_chars: Vec<char> = lower.chars().collect();
-        let starts = word_starts(&name_chars);
-        if starts.iter().any(|&s| name_chars[s..].starts_with(&self.chars)) {
-            return Some(WORD_PREFIX);
-        }
-        self.fuzzy(name).or_else(|| self.typo(&name_chars, &starts))
+        let at_word_start = lower.match_indices(&self.text).any(|(i, _)| {
+            lower[..i].chars().next_back().is_none_or(|before| !before.is_alphanumeric())
+        });
+        at_word_start.then_some(WORD_PREFIX)
     }
 
     fn fuzzy(&mut self, name: &str) -> Option<f64> {
@@ -145,6 +171,25 @@ mod tests {
         for (query, name) in [("safari", "Mail"), ("xyz", "Xcode"), ("mial", "Maps"), ("", "Mail")] {
             assert_eq!(score(query, name), None, "{query} -> {name}");
         }
+    }
+
+    #[test]
+    fn files_match_literally_and_rank_below_apps() {
+        let file = |query: &str, name: &str| Query::new(query).score_file(name);
+        let exact = file("main.rs", "main.rs").unwrap();
+        let prefix = file("main", "main.rs").unwrap();
+        let word = file("main", "the-main.rs").unwrap();
+        let inside = file("main", "domain.rs").unwrap();
+        assert!(exact > prefix && prefix > word && word > inside);
+        assert!(prefix < score("main", "Mainstage").unwrap());
+        assert_eq!(file("mian", "main.rs"), None);
+        assert_eq!(file("", "main.rs"), None);
+    }
+
+    #[test]
+    fn no_boost_beats_an_exact_match() {
+        let best_inexact = score("code", "CodeRunner").unwrap() + crate::usage::MAX_BOOST;
+        assert!(score("code", "Code").unwrap() > best_inexact);
     }
 
     #[test]

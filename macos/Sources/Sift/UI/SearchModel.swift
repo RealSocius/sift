@@ -7,19 +7,23 @@ final class SearchModel {
     static let maxResults = 8
 
     var query = "" {
-        didSet { if query != oldValue { search() } }
+        didSet { if query != oldValue { queryChanged() } }
     }
     private(set) var results: [SearchResult] = []
     var selection = 0
 
     @ObservationIgnored var onResultsChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
+    @ObservationIgnored private let fileSearch = FileSearch()
+    @ObservationIgnored private var files: [Item] = []
 
     init(engine: SiftEngine) {
         self.engine = engine
     }
 
     func reset() {
+        fileSearch.cancel()
+        files = []
         query = ""
     }
 
@@ -35,25 +39,49 @@ final class SearchModel {
         case .calculation(let value):
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(value, forType: .string)
-        case .app(let name, let path):
-            NSWorkspace.shared.openApplication(
-                at: URL(fileURLWithPath: path), configuration: .init()
-            ) { _, error in
-                if let error {
-                    logger.error("Could not open \(name): \(error.localizedDescription)")
-                }
-            }
+        case .app(_, let path), .file(_, let path):
+            open(path)
         }
         return true
     }
 
-    // Runs on the main thread: a few hundred apps take well under a
-    // millisecond. File search will need to be asynchronous.
-    private func search() {
-        let started = ContinuousClock.now
-        results = engine.search(query: query, limit: UInt32(Self.maxResults))
+    private func open(_ path: String) {
+        NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [engine] _, error in
+            if let error {
+                logger.error("Could not open an item: \(error.localizedDescription)")
+                return
+            }
+            do {
+                try engine.recordUse(path: path)
+            } catch {
+                logger.error("Could not save usage: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func queryChanged() {
+        // Files from the previous query stay as candidates until new ones
+        // arrive, so the list doesn't flicker while typing.
+        updateResults()
         selection = 0
-        logger.debug("Search took \(String(describing: ContinuousClock.now - started))")
+        fileSearch.search(query) { [weak self] files in
+            self?.show(files)
+        }
+    }
+
+    private func show(_ newFiles: [Item]) {
+        files = newFiles
+        // Keep a selection the user has moved on the same item.
+        let selected = selection > 0 && results.indices.contains(selection) ? results[selection] : nil
+        updateResults()
+        selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
+    }
+
+    // Runs on the main thread: ranking what is already in memory is fast.
+    private func updateResults() {
+        let started = ContinuousClock.now
+        results = engine.search(query: query, files: files, limit: UInt32(Self.maxResults))
+        logger.debug("Ranking took \(String(describing: ContinuousClock.now - started))")
         onResultsChanged()
     }
 }

@@ -21,7 +21,7 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Search apps or calculate", text: $model.query)
+                TextField("Search apps and files, or calculate", text: $model.query)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     .focused($isFieldFocused)
@@ -73,6 +73,19 @@ private struct ResultRow: View {
                 Text(name)
                 Spacer()
                 hint("Open")
+            case .file(let name, let path):
+                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                    Text(folder(of: path))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                hint("Open")
             }
         }
         .font(.system(size: 16))
@@ -85,6 +98,11 @@ private struct ResultRow: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Tells apart files that share a name.
+    private func folder(of path: String) -> String {
+        ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
     }
 
     @ViewBuilder

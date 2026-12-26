@@ -12,7 +12,7 @@ let package = Package(
         .executableTarget(
             name: "Sift",
             dependencies: ["SiftBridge"],
-            linkerSettings: [.linkedLibrary("sift_bridge")]
+            linkerSettings: [.linkedLibrary("sift_bridge"), .linkedLibrary("sqlite3")]
         ),
     ]
 )

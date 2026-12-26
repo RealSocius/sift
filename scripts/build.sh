@@ -1,6 +1,14 @@
 #!/bin/bash
 # Builds build/Sift.app. Needs Rust and the Xcode Command Line Tools.
+# With --install, also copies it to /Applications and opens it.
 set -euo pipefail
+
+install=false
+case "${1:-}" in
+    "") ;;
+    --install) install=true ;;
+    *) echo "Usage: $0 [--install]" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/.."
 
 # Don't set MACOSX_DEPLOYMENT_TARGET: 14.0 makes rustc unable to load proc
@@ -13,7 +21,8 @@ echo "==> Rust core"
 # The generator builds in the debug profile, so both can compile at once.
 cargo build --quiet -p sift-bridge --features bindgen --bin uniffi-bindgen &
 bindgen_build=$!
-cargo build --release -p sift-bridge --lib
+# Keeps the builder's home folder out of the binary.
+RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=~" cargo build --release -p sift-bridge --lib
 wait "$bindgen_build"
 
 echo "==> Swift bindings"
@@ -40,6 +49,25 @@ echo "==> Bundle"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp macos/.build/release/Sift "$app/Contents/MacOS/Sift"
+strip -S -x "$app/Contents/MacOS/Sift"  # Debug symbols hold local paths too.
 cp macos/Resources/Info.plist "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 echo "Built $app"
+
+if $install; then
+    installed=/Applications/Sift.app
+    if [ -e "$installed" ]; then
+        # Never replace a different app that happens to share the name.
+        id=$(defaults read "$installed/Contents/Info" CFBundleIdentifier 2>/dev/null || true)
+        if [ "$id" != dev.sift.Sift ]; then
+            echo "$installed is a different app; not replacing it." >&2
+            exit 1
+        fi
+        rm -rf "$installed"
+    fi
+    # Two copies would compete for the keyboard shortcut.
+    pkill -f "Sift.app/Contents/MacOS/Sift" || true
+    ditto "$app" "$installed"
+    open "$installed"
+    echo "Installed $installed"
+fi

@@ -7,18 +7,28 @@ Press ⌥Space, type, and hit Enter.
 | Type | Get |
 |---|---|
 | `safa` or `sfaari` | Safari |
+| `readme` | Files and folders with that in their name |
 | `120 / 4` | 30, copied with Enter |
 
-Sift is in early development. It finds and launches apps and does arithmetic; file search is not built yet.
+What you open often and recently ranks higher. Sift is in early development.
 
-## Build
+## Install
 
-Requires macOS 14+, Rust 1.87+, and the Xcode Command Line Tools.
+Requires macOS 14+.
+
+**Download** (Apple silicon): get the zip from [Releases](https://github.com/vincenzoauricchio/sift/releases), unzip it, and move Sift to `/Applications`. The app isn't notarized, so macOS blocks it the first time. To allow it, go to System Settings → Privacy & Security and choose Open Anyway.
+
+**Build from source**, with Rust 1.87+ and the Xcode Command Line Tools:
 
 ```sh
-./scripts/build.sh
-open build/Sift.app
+git clone https://github.com/vincenzoauricchio/sift.git
+cd sift
+./scripts/build.sh --install
 ```
+
+This builds Sift, copies it to `/Applications`, and opens it. Without `--install` it only builds `build/Sift.app`.
+
+## Develop
 
 Run the core tests with `cargo test`. To see results and timings without the UI:
 
@@ -28,20 +38,29 @@ build/Sift.app/Contents/MacOS/Sift --query "safari"
 
 ## How it works
 
-- **`macos/`** (Swift): the UI and every macOS API, including the hotkey, app discovery, and launching.
-- **`crates/sift-core`** (Rust): matching, ranking, and the calculator. It has no macOS dependencies.
+- **`macos/`** (Swift): the UI and every macOS API, including the hotkey, app discovery, Spotlight, and launching.
+- **`crates/sift-core`** (Rust): matching, ranking, usage history, and the calculator. It uses no macOS APIs.
 - **`crates/sift-bridge`** (Rust): exposes the core to Swift through UniFFI.
 
-Results rank by exact match, then prefix, word prefix, fuzzy, and typo. App search should stay under 10 ms, and the first results should appear within 50 ms.
+Results rank by exact match, then prefix, word prefix, fuzzy, and typo, plus a boost for usage that halves every two weeks without use. History stays in `~/Library/Application Support/Sift/usage.db`.
+
+Files come from Spotlight's index of your home folder and arrive just after apps. They match by name without typo tolerance. Hidden files, `~/Library`, and package caches are left out.
+
+App search should stay under 10 ms, and the first results should appear within 50 ms.
 
 ## Roadmap
 
 - [x] App search, calculator, and keyboard navigation
-- [ ] Ranking by how often and how recently you use an app
+- [x] Ranking by how often and how recently you use something
+- [x] File search through Spotlight
 - [ ] Detecting newly installed and removed apps
-- [ ] File search through Spotlight, with typed paths like `~/Developer`
+- [ ] Typed paths like `~/Developer`
 - [ ] Reveal in Finder and copy path
 - [ ] Configurable shortcut and launch at login
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, clipboard history, snippets, sync, or other platforms.
+
+## License
+
+[MIT](LICENSE)

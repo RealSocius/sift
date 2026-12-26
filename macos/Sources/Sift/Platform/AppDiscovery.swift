@@ -13,7 +13,7 @@ enum AppDiscovery {
     /// Its folder is full of internal helpers, so Finder is listed by itself.
     private static let extraApps = ["/System/Library/CoreServices/Finder.app"]
 
-    static func installedApps() -> [AppEntry] {
+    static func installedApps() -> [Item] {
         var seen = Set<String>()
         return (folders.flatMap { apps(in: $0, depth: 2) } + extraApps).compactMap { path in
             // Keeps the first copy of an app found in several folders.
@@ -21,7 +21,7 @@ enum AppDiscovery {
             guard seen.insert(id).inserted else { return nil }
             var name = FileManager.default.displayName(atPath: path)
             if name.hasSuffix(".app") { name.removeLast(4) }
-            return AppEntry(name: name, path: path)
+            return Item(name: name, path: path)
         }
     }
 

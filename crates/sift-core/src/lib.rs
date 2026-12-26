@@ -4,5 +4,7 @@
 pub mod calculator;
 mod engine;
 mod matching;
+mod usage;
 
-pub use engine::{App, Engine, SearchResult};
+pub use engine::{Engine, Item, SearchResult};
+pub use rusqlite::Error as HistoryError;
