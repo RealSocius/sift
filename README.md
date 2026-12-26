@@ -28,6 +28,18 @@ cd sift
 
 This builds Sift, copies it to `/Applications`, and opens it. Without `--install` it only builds `build/Sift.app`.
 
+To start Sift when you log in, choose Launch at Login from its menu bar icon.
+
+### Use ⌘Space instead
+
+Turn off Spotlight's shortcut in System Settings → Keyboard → Keyboard Shortcuts → Spotlight, then run this and restart Sift:
+
+```sh
+defaults write dev.sift.Sift shortcutModifier command
+```
+
+`control` works too, and `option` is the default.
+
 ## Develop
 
 Run the core tests with `cargo test`. To see results and timings without the UI:
@@ -56,7 +68,8 @@ App search should stay under 10 ms, and the first results should appear within 5
 - [ ] Detecting newly installed and removed apps
 - [ ] Typed paths like `~/Developer`
 - [ ] Reveal in Finder and copy path
-- [ ] Configurable shortcut and launch at login
+- [x] Launch at login
+- [ ] Settings window
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, clipboard history, snippets, sync, or other platforms.

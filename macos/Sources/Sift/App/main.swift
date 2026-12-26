@@ -23,6 +23,23 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     exit(0)
 }
 
+// `Sift --launch-at-login on|off` does the same as the menu item.
+if let flag = CommandLine.arguments.firstIndex(of: "--launch-at-login") {
+    let value = CommandLine.arguments.dropFirst(flag + 1).first
+    guard value == "on" || value == "off" else {
+        print("Usage: Sift --launch-at-login on|off")
+        exit(2)
+    }
+    do {
+        try LaunchAtLogin.set(value == "on")
+    } catch {
+        print("Could not change launch at login: \(error.localizedDescription)")
+        exit(1)
+    }
+    print("Launch at login is \(LaunchAtLogin.isEnabled ? "on" : "off")")
+    exit(0)
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

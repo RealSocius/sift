@@ -1,24 +1,28 @@
 import AppKit
 import Carbon.HIToolbox
+import ServiceManagement
 import SiftBridge
 import os
 
 let logger = Logger(subsystem: "dev.sift.Sift", category: "app")
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let engine = UsageHistory.makeEngine()
     private lazy var panel = SearchPanel(model: SearchModel(engine: engine))
+    private let shortcut = ShortcutModifier.saved
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
         statusItem = makeStatusItem()
-        hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) { [weak self] in
+        hotKey = HotKey(keyCode: UInt32(kVK_Space), modifiers: shortcut.carbon) { [weak self] in
             self?.panel.toggle()
         }
         if hotKey == nil {
-            logger.error("Could not register Option-Space; use the menu bar icon")
+            logger.error("Could not register the shortcut; use the menu bar icon")
+        } else {
+            logger.info("Shortcut: \(self.shortcut.rawValue, privacy: .public)-space")
         }
         // Until the first scan finishes apps are missing from the results.
         DispatchQueue.global(qos: .userInitiated).async { [engine] in
@@ -36,6 +40,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showPanel() {
         panel.show()
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        do {
+            try LaunchAtLogin.set(!LaunchAtLogin.isEnabled)
+        } catch {
+            logger.error("Could not change launch at login: \(error.localizedDescription, privacy: .public)")
+            // macOS refuses if the user turned Sift off there; only they can undo it.
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
+
+    /// Runs each time the menu opens, so the checkmark follows System Settings.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleLaunchAtLogin) {
+            item.state = LaunchAtLogin.isEnabled ? .on : .off
+        }
+        return true
     }
 
     /// Never visible, but editing shortcuts such as ⌘V only work through a menu.
@@ -59,8 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Sift")
         let menu = NSMenu()
         let show = menu.addItem(withTitle: "Show Sift", action: #selector(showPanel), keyEquivalent: " ")
-        show.keyEquivalentModifierMask = .option
+        show.keyEquivalentModifierMask = shortcut.cocoa
         show.target = self
+        let login = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        login.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sift", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
