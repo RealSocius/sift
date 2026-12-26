@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         } else {
             logger.info("Shortcut: \(self.shortcut.rawValue, privacy: .public)-space")
         }
+        logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         // Until the first scan finishes apps are missing from the results.
         DispatchQueue.global(qos: .userInitiated).async { [engine] in
             let apps = AppDiscovery.installedApps()
@@ -52,10 +53,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    /// Runs each time the menu opens, so the checkmark follows System Settings.
+    @objc private func openFullDiskAccess() {
+        FullDiskAccess.openSettings()
+    }
+
+    /// Runs each time the menu opens, so the items follow System Settings.
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleLaunchAtLogin) {
             item.state = LaunchAtLogin.isEnabled ? .on : .off
+        }
+        if item.action == #selector(openFullDiskAccess) {
+            item.isHidden = FullDiskAccess.isGranted
         }
         return true
     }
@@ -85,6 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         show.target = self
         let login = menu.addItem(withTitle: "Launch at Login", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         login.target = self
+        let access = menu.addItem(withTitle: "Allow Searching All Files…", action: #selector(openFullDiskAccess), keyEquivalent: "")
+        access.target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sift", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu

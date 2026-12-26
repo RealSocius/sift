@@ -5,7 +5,7 @@
 //!   product = unary (('*' | '/') unary)*
 //!   unary   = ('+' | '-') unary | power
 //!   power   = atom ('^' unary)?
-//!   atom    = number | '(' sum ')'
+//!   atom    = number | '(' sum ')' | 'sqrt' '(' sum ')' | '√' atom
 
 /// Bounds recursion so pasted input like "((((…" cannot overflow the stack.
 const MAX_DEPTH: usize = 64;
@@ -14,7 +14,7 @@ const MAX_DEPTH: usize = 64;
 /// A bare number is not a calculation: there is nothing to work out.
 pub fn evaluate(input: &str) -> Option<f64> {
     let mut parser = Parser {
-        chars: input.chars().filter(|c| !c.is_whitespace()).collect(),
+        chars: input.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect(),
         pos: 0,
         depth: 0,
         operators: 0,
@@ -117,7 +117,29 @@ impl Parser {
         Some(base.powf(self.unary()?))
     }
 
+    /// The square root of the atom that follows. Counts as an operator, so
+    /// that "√9" alone is a calculation.
+    fn root(&mut self) -> Option<f64> {
+        // "√√√…" recurses without passing through `unary`.
+        if self.depth == MAX_DEPTH {
+            return None;
+        }
+        self.depth += 1;
+        self.operators += 1;
+        let value = self.atom().map(f64::sqrt);
+        self.depth -= 1;
+        value
+    }
+
     fn atom(&mut self) -> Option<f64> {
+        if self.peek()? == '√' {
+            self.pos += 1;
+            return self.root();
+        }
+        if self.chars[self.pos..].starts_with(&['s', 'q', 'r', 't', '(']) {
+            self.pos += 4;
+            return self.root();
+        }
         if self.peek()? == '(' {
             self.pos += 1;
             let value = self.sum()?;
@@ -158,6 +180,13 @@ mod tests {
             ("123456789012 * 10", "1234567890120"),
             (".5 * 4", "2"),
             ("1 - 1", "0"),
+            ("sqrt(9)", "3"),
+            ("Sqrt (2 + 2) * 3", "6"),
+            ("√16 + 1", "5"),
+            ("√(9) ^ 2", "9"),
+            ("√√16", "2"),
+            ("-√4", "-2"),
+            ("sqrt(2)", "1.4142135623731"),
         ] {
             assert_eq!(calc(input).as_deref(), Some(expected), "{input}");
         }
@@ -167,7 +196,7 @@ mod tests {
     fn rejects_everything_else() {
         for input in [
             "", "42", "-5", "(5)", "1 +", "* 2", "1 / 0", "1 2 + 3", "1..2 + 1", "(1 + 2",
-            "1 + 2)", "safari", "main.rs", "1password", "c++",
+            "1 + 2)", "safari", "main.rs", "1password", "c++", "sqrt", "sqrt 9", "sqrt()", "sqrt(9", "√", "√-4", "sqrt(-4)",
         ] {
             assert_eq!(calc(input), None, "{input}");
         }
@@ -176,6 +205,7 @@ mod tests {
     #[test]
     fn survives_deep_nesting() {
         assert_eq!(evaluate(&"(".repeat(100_000)), None);
+        assert_eq!(evaluate(&"√".repeat(100_000)), None);
         assert_eq!(evaluate(&format!("1{}1", "-".repeat(100_000))), None);
     }
 }

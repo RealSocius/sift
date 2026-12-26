@@ -8,7 +8,7 @@ Press ⌥Space, type, and hit Enter.
 |---|---|
 | `safa` or `sfaari` | Safari |
 | `readme` | Files and folders with that in their name |
-| `120 / 4` | 30, copied with Enter |
+| `120 / 4` or `sqrt(9)` | 30 or 3, copied with Enter |
 
 What you open often and recently ranks higher. Sift is in early development.
 
@@ -29,6 +29,10 @@ cd sift
 This builds Sift, copies it to `/Applications`, and opens it. Without `--install` it only builds `build/Sift.app`.
 
 To start Sift when you log in, choose Launch at Login from its menu bar icon.
+
+### Find files in iCloud Drive
+
+macOS hides protected folders, such as iCloud Drive, from Sift until you allow access. Choose Allow Searching All Files… from the menu bar icon, turn on Sift, and restart it. Because Sift isn't signed with an Apple developer certificate, you have to do this again after each update.
 
 ### Use ⌘Space instead
 

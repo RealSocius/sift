@@ -485,7 +485,7 @@ dependencies = [
 
 [[package]]
 name = "sift-bridge"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "sift-core",
  "thiserror",
@@ -494,7 +494,7 @@ dependencies = [
 
 [[package]]
 name = "sift-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "nucleo-matcher",
  "rusqlite",
