@@ -67,7 +67,7 @@ App search should stay under 10 ms, and the first results should appear within 5
 - [x] App search, calculator, and keyboard navigation
 - [x] Ranking by how often and how recently you use something
 - [x] File search through Spotlight
-- [ ] Detecting newly installed and removed apps
+- [x] Detecting newly installed and removed apps
 - [ ] Typed paths like `~/Developer`
 - [ ] Reveal in Finder and copy path
 - [x] Launch at login

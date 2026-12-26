@@ -2,7 +2,7 @@ import Foundation
 import SiftBridge
 
 enum AppDiscovery {
-    private static let folders = [
+    static let folders = [
         // Holds the real Safari. Must come first: /Applications only has a link
         // to it, whose icon carries an alias badge.
         "/System/Cryptexes/App/System/Applications",

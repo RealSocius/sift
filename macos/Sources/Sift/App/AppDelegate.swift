@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var settings = SettingsWindow(
         model: SettingsModel(engine: engine) { [weak self] in self?.register($0) ?? false }
     )
+    /// Serial, so an older scan never replaces a newer one.
+    private let scanQueue = DispatchQueue(label: "dev.sift.Sift.apps", qos: .userInitiated)
+    private var appWatcher: FolderWatcher?
     private var hotKey: HotKey?
     private var statusItem: NSStatusItem?
     private var showItem: NSMenuItem?
@@ -19,12 +22,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = makeStatusItem()
         _ = register(Shortcut.saved)
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
-        // Until the first scan finishes apps are missing from the results.
-        DispatchQueue.global(qos: .userInitiated).async { [engine] in
+        let scan = { [engine] in
             let apps = AppDiscovery.installedApps()
             engine.setApps(apps: apps)
             logger.info("Indexed \(apps.count) apps")
         }
+        // Watches before the first scan, so no change falls in between.
+        appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue, onChange: scan)
+        // Until the first scan finishes apps are missing from the results.
+        scanQueue.async(execute: scan)
     }
 
     /// Opening Sift again while it runs shows the panel.
