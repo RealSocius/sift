@@ -1,13 +1,17 @@
 #!/bin/bash
 # Builds build/Sift.app. Needs Rust and the Xcode Command Line Tools.
 # With --install, also copies it to /Applications and opens it.
+# With --dev, adds the --query option. Never release that: other programs could
+# use it to list files that only Sift may read.
 set -euo pipefail
 
 install=false
+swift_flags=()
 case "${1:-}" in
     "") ;;
     --install) install=true ;;
-    *) echo "Usage: $0 [--install]" >&2; exit 2 ;;
+    --dev) swift_flags=(-Xswiftc -DDEV) ;;
+    *) echo "Usage: $0 [--install | --dev]" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
 
@@ -43,7 +47,8 @@ mkdir -p build/lib
 cp target/release/libsift_bridge.a build/lib/
 # SwiftPM doesn't track the Rust library, so force a relink.
 rm -f macos/.build/release/Sift
-swift build --package-path macos -c release -Xlinker "-L$root/build/lib"
+swift build --package-path macos -c release -Xlinker "-L$root/build/lib" \
+    ${swift_flags[@]+"${swift_flags[@]}"}  # Bash 3.2 calls an empty list unset.
 
 echo "==> Bundle"
 rm -rf "$app"
@@ -53,7 +58,9 @@ strip -S -x "$app/Contents/MacOS/Sift"  # Debug symbols hold local paths too.
 cp macos/Resources/Info.plist "$app/Contents/Info.plist"
 cp macos/Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp scripts/install.sh "$app/Contents/Resources/install.sh"  # For updates.
-codesign --force --sign - "$app"
+# The hardened runtime keeps other programs from loading code into Sift and
+# using its access to files.
+codesign --force --options runtime --sign - "$app"
 echo "Built $app"
 
 if $install; then

@@ -1,6 +1,7 @@
 import AppKit
 import SiftBridge
 
+#if DEV
 // `Sift --query <text>` prints results and timings without opening the UI.
 if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     let query = CommandLine.arguments.dropFirst(flag + 1).joined(separator: " ")
@@ -40,6 +41,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     print("\(apps.count) apps in \(discovery), \(pages.count) settings in \(settings), \(files.count) files in \(spotlight), ranking \(search)")
     exit(0)
 }
+#endif
 
 // `Sift --launch-at-login on|off` does the same as the setting.
 if let flag = CommandLine.arguments.firstIndex(of: "--launch-at-login") {

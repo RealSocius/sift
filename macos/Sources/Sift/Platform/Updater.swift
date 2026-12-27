@@ -34,8 +34,14 @@ final class Updater {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [script] + arguments
-        process.environment = ProcessInfo.processInfo.environment
-            .merging(["SIFT_APP": Bundle.main.bundlePath]) { $1 }
+        // Not Sift's own environment: whoever started Sift could use that to
+        // make the script run other code or download from elsewhere.
+        process.environment = [
+            "HOME": NSHomeDirectory(),
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "SIFT_APP": Bundle.main.bundlePath,
+            "TMPDIR": NSTemporaryDirectory(),
+        ]
         let output = Pipe()
         let errors = Pipe()
         // While installing Sift quits first, and the script must not fail

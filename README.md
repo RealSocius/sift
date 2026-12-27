@@ -129,7 +129,8 @@ App search should stay under 10 ms, and the first results should appear within 5
 cargo test          # Test the core
 ./scripts/build.sh  # Build build/Sift.app
 
-# Print results and timings without the interface
+# Print results and timings without the interface. Only --dev builds can.
+./scripts/build.sh --dev
 build/Sift.app/Contents/MacOS/Sift --query "safari"
 ```
 
