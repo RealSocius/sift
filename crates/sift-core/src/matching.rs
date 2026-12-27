@@ -5,6 +5,7 @@
 //! top (see `usage`), which can lift a result past any band except exact.
 
 use nucleo_matcher::{Config, Matcher, Utf32Str};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const EXACT: f64 = 1200.0;
 const PREFIX: f64 = 900.0;
@@ -36,6 +37,7 @@ const MIN_FUZZY_RATIO: f64 = 0.5;
 /// A query prepared once and matched against many names.
 pub struct Query {
     text: String,
+    folded: String,
     chars: Vec<char>,
     perfect: f64,
     matcher: Matcher,
@@ -50,13 +52,13 @@ impl Query {
             .fuzzy_match(Utf32Str::Unicode(&chars), Utf32Str::Unicode(&chars))
             .map_or(1.0, f64::from)
             .max(1.0);
-        Self { text, chars, perfect, matcher }
+        Self { folded: fold(&text), text, chars, perfect, matcher }
     }
 
     /// Scores an app name. Higher is better; `None` means no match.
     pub fn score(&mut self, name: &str) -> Option<f64> {
         let lower = name.to_lowercase();
-        if let Some(score) = self.literal(&lower) {
+        if let Some(score) = literal(&self.text, &lower) {
             return Some(score);
         }
         if self.chars.is_empty() {
@@ -67,14 +69,9 @@ impl Query {
         self.fuzzy(name).or_else(|| self.typo(&name_chars, &starts))
     }
 
-    /// Scores a file name. Only literal matches count: Spotlight supplies the
-    /// candidates and can't find any others.
+    /// Scores a file name, ignoring accents.
     pub fn score_file(&self, name: &str) -> Option<f64> {
-        let lower = name.to_lowercase();
-        let score = self
-            .literal(&lower)
-            .or_else(|| (!self.text.is_empty() && lower.contains(&self.text)).then_some(SUBSTRING))?;
-        Some(score - FILE_PENALTY)
+        file_score(&self.folded, &fold(name))
     }
 
     /// Scores the name of a settings page. Guesses would only get in the way,
@@ -85,25 +82,9 @@ impl Query {
         }
         let lower = name.to_lowercase();
         // "wifi" finds "Wi-Fi".
-        self.literal(&lower).or_else(|| self.literal(&lower.replace('-', "")))
+        literal(&self.text, &lower).or_else(|| literal(&self.text, &lower.replace('-', "")))
     }
 
-    /// Exact, prefix and word-prefix matches. `lower` must be lowercase.
-    fn literal(&self, lower: &str) -> Option<f64> {
-        if self.chars.is_empty() {
-            return None;
-        }
-        if lower == self.text {
-            return Some(EXACT);
-        }
-        if lower.starts_with(&self.text) {
-            return Some(PREFIX);
-        }
-        let at_word_start = lower.match_indices(&self.text).any(|(i, _)| {
-            lower[..i].chars().next_back().is_none_or(|before| !before.is_alphanumeric())
-        });
-        at_word_start.then_some(WORD_PREFIX)
-    }
 
     fn fuzzy(&mut self, name: &str) -> Option<f64> {
         // Original case, so "vsc" earns camel-case and word-start bonuses.
@@ -127,6 +108,40 @@ impl Query {
             .min()?;
         (distance <= allowed).then(|| TYPO / distance.max(1) as f64)
     }
+}
+
+/// Scores a file name; both must come from `fold`. Only literal matches count,
+/// because there are too many files for guesses to be useful.
+pub fn file_score(query: &str, name: &str) -> Option<f64> {
+    let score =
+        literal(query, name).or_else(|| (!query.is_empty() && name.contains(query)).then_some(SUBSTRING))?;
+    Some(score - FILE_PENALTY)
+}
+
+/// Lowercase and without accents. Also makes the two ways to store "ü" equal,
+/// both of which occur in file names.
+pub fn fold(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
+    text.nfd().filter(|c| !is_combining_mark(*c)).collect::<String>().to_lowercase()
+}
+
+/// Exact, prefix and word-prefix matches. Both must be lowercase.
+fn literal(query: &str, name: &str) -> Option<f64> {
+    if query.is_empty() {
+        return None;
+    }
+    if name == query {
+        return Some(EXACT);
+    }
+    if name.starts_with(query) {
+        return Some(PREFIX);
+    }
+    let at_word_start = name.match_indices(query).any(|(i, _)| {
+        name[..i].chars().next_back().is_none_or(|before| !before.is_alphanumeric())
+    });
+    at_word_start.then_some(WORD_PREFIX)
 }
 
 fn word_starts(name: &[char]) -> Vec<usize> {

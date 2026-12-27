@@ -3,8 +3,10 @@
 
 pub mod calculator;
 mod engine;
+mod index;
 mod matching;
 mod usage;
 
 pub use engine::{Engine, Item, SearchResult, SettingsPage};
+pub use index::{FileIndex, IndexRules};
 pub use rusqlite::Error as HistoryError;

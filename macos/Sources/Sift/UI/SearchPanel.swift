@@ -22,7 +22,7 @@ final class SearchPanel: NSPanel {
         hasShadow = true
         hidesOnDeactivate = false
         animationBehavior = .none
-        let content = NSHostingView(rootView: SearchView(model: model) { [weak self] in self?.activate() })
+        let content = NSHostingView(rootView: SearchView(model: model) { [weak self] in self?.activate(inFinder: $0) })
         content.sizingOptions = []  // The panel sets its own size.
         contentView = content
         model.onResultsChanged = { [weak self] in self?.fitToResults() }
@@ -68,15 +68,15 @@ final class SearchPanel: NSPanel {
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveSelection(by: 1)
         case kVK_UpArrow: model.moveSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: activate()
+        case kVK_Return, kVK_ANSI_KeypadEnter: activate(inFinder: event.modifierFlags.contains(.command))
         case kVK_Escape: hide()
         default: return false
         }
         return true
     }
 
-    private func activate() {
-        if model.activateSelection() { hide() }
+    private func activate(inFinder: Bool) {
+        if inFinder ? model.revealSelection() : model.activateSelection() { hide() }
     }
 
     private func moveToActiveScreen() {

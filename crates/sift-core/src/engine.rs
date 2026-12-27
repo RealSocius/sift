@@ -1,6 +1,6 @@
-use std::{collections::HashMap, mem::discriminant, path::Path};
+use std::{collections::{HashMap, HashSet}, mem::discriminant, path::Path};
 
-use crate::{calculator, matching::{is_confident, is_exact, Query}, usage::History};
+use crate::{calculator, matching::{is_confident, is_exact, Query}, index::FileIndex, usage::History};
 
 /// An app, a folder or a file.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +72,21 @@ impl Engine {
 
     pub fn clear_history(&mut self) -> rusqlite::Result<()> {
         self.history.clear()
+    }
+
+    /// Like `search`, with the files from `index` and any others in `files`.
+    pub fn search_index(
+        &self, input: &str, index: &FileIndex, files: &[Item], limit: usize, now: i64,
+    ) -> Vec<SearchResult> {
+        /// Leaves room for usage to reorder them.
+        const CANDIDATES: usize = 60;
+        let mut found = index.search(input, CANDIDATES);
+        // What the user opens may match too weakly to be among those.
+        found.extend(self.history.paths().filter_map(|path| index.get(path)));
+        found.extend_from_slice(files);
+        let mut seen = HashSet::new();
+        found.retain(|item| seen.insert(item.path.clone()));
+        self.search(input, &found, limit, now)
     }
 
     /// A calculation, then apps, settings, folders and files, each group with its best

@@ -15,7 +15,8 @@ struct SearchView: View {
     }
 
     @Bindable var model: SearchModel
-    let onActivate: () -> Void
+    /// With whether to show the result in Finder instead of opening it.
+    let onActivate: (Bool) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
     @FocusState private var isFieldFocused: Bool
 
@@ -45,7 +46,7 @@ struct SearchView: View {
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 model.selection = index
-                                onActivate()
+                                onActivate(NSEvent.modifierFlags.contains(.command))
                             }
                     }
                 }
@@ -97,7 +98,7 @@ private struct ResultRow: View {
                     .frame(width: 32, height: 32)
                 Text(name)
                 Spacer()
-                hint("Open")
+                fileHint
             case .setting(let name, let path):
                 Image(nsImage: SettingsPages.icon(path))
                     .resizable()
@@ -122,7 +123,7 @@ private struct ResultRow: View {
                         .truncationMode(.middle)
                 }
                 Spacer()
-                hint("Open")
+                fileHint
             }
         }
         .font(.system(size: 16))
@@ -142,10 +143,18 @@ private struct ResultRow: View {
         ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
     }
 
+    private var fileHint: some View {
+        HStack(spacing: 12) {
+            hint("Show in Finder", keys: "⌘↩")
+            hint("Open")
+        }
+        .fixedSize()  // Long names give way instead.
+    }
+
     @ViewBuilder
-    private func hint(_ action: String) -> some View {
+    private func hint(_ action: String, keys: String = "↩") -> some View {
         if isSelected {
-            Text("\(action) ↩").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("\(action) \(keys)").font(.system(size: 12)).foregroundStyle(.secondary)
         }
     }
 }

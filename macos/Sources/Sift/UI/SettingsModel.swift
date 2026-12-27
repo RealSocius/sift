@@ -20,14 +20,16 @@ final class SettingsModel {
     private(set) var historyError: String?
 
     let updater = Updater()
+    let indexer: FileIndexer
 
     /// Registers a shortcut, or none for nil. Returns false if macOS refuses.
     @ObservationIgnored private let register: (Shortcut?) -> Bool
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private var keyMonitor: Any?
 
-    init(engine: SiftEngine, register: @escaping (Shortcut?) -> Bool) {
+    init(engine: SiftEngine, indexer: FileIndexer, register: @escaping (Shortcut?) -> Bool) {
         self.engine = engine
+        self.indexer = indexer
         self.register = register
     }
 

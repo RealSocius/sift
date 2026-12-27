@@ -83,6 +83,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 |---|---|
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move through the results |
 | <kbd>↩</kbd> | Open the result, or copy a calculation |
+| <kbd>⌘</kbd> <kbd>↩</kbd> | Show the app, file, or folder in Finder |
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
@@ -96,7 +97,7 @@ Yes. First turn off Spotlight's shortcut in System Settings → Keyboard → Key
 
 ### Why doesn't Sift find a file?
 
-Sift searches the names of files in your home folder, not their contents, and uses Spotlight's index to do it. It leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
+Sift searches the names of files in your home folder, not their contents, using Spotlight's index. If Spotlight misses files or feels slow, set **File index** to **Sift** in the settings: Sift then keeps its own list of names in memory and follows changes as they happen. Either way it leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
 
 ### What does Sift store?
 
@@ -111,7 +112,7 @@ Turn off **Launch at login** in the settings, quit Sift from the menu bar, and m
 | Folder | Language | What it does |
 |---|---|---|
 | [`macos/`](macos) | Swift | The interface and every macOS API: shortcut, app discovery, Spotlight, launching |
-| [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, usage history, and the calculator, without any macOS APIs |
+| [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, the file index, usage history, and the calculator, without any macOS APIs |
 | [`crates/sift-bridge`](crates/sift-bridge) | Rust | Connects the two through [UniFFI](https://github.com/mozilla/uniffi-rs) |
 
 Results come in groups: apps, settings, folders, then files. Apps move below the others only if their name is a rough match and something else fits better, or if you type the full name of a settings page.
@@ -141,8 +142,9 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Settings window and updates
 - [x] Detecting newly installed and removed apps
 - [x] Pages of System Settings
-- [ ] Do not rely on Spotlight index
-- [ ] Reveal in Finder and copy path
+- [x] Do not rely on Spotlight index (optional, in the settings)
+- [x] Show in Finder
+- [ ] Copy path
 - [ ] Typed paths like `~/Developer`
 - [ ] Notarized download
 

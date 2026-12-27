@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    @AppStorage(FileSource.key) private var fileSource = FileSource.spotlight
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
 
     var body: some View {
@@ -19,12 +20,17 @@ struct SettingsView: View {
                     Text("Search files")
                     Text("Find files and folders in your home folder by name.")
                 }
-                if searchesFiles { fullDiskAccessRow }
+                if searchesFiles {
+                    fileSourceRow
+                    fullDiskAccessRow
+                }
             }
             Section("Privacy") { historyRow }
             Section("Updates") { updateRow }
         }
         .formStyle(.grouped)
+        .onChange(of: fileSource) { model.indexer.refresh() }
+        .onChange(of: searchesFiles) { model.indexer.refresh() }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -54,6 +60,25 @@ struct SettingsView: View {
                 Text("macOS uses \(model.shortcut.label) too. Turn it off in [Keyboard settings](\(Self.keyboardSettings)).")
             } else if model.isCommandSpaceTaken {
                 Text("To use ⌘Space, first turn off Spotlight’s shortcut in [Keyboard settings](\(Self.keyboardSettings)).")
+            }
+        }
+    }
+
+    private var fileSourceRow: some View {
+        Picker(selection: $fileSource) {
+            Text("Spotlight").tag(FileSource.spotlight)
+            Text("Sift").tag(FileSource.sift)
+        } label: {
+            Text("File index")
+            switch fileSource {
+            case .spotlight:
+                Text("Sift’s own index is faster and misses nothing, but uses a little more memory.")
+            case .sift where model.indexer.index == nil:
+                Text("Reading your files. macOS may ask for access to some folders.")
+            case .sift where model.indexer.unreadable.isEmpty:
+                Text("\(model.indexer.count) files and folders, always up to date.")
+            case .sift:
+                Text("\(model.indexer.count) files and folders. Spotlight covers those Sift may not read.")
             }
         }
     }

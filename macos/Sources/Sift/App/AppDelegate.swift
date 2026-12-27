@@ -6,9 +6,10 @@ let logger = Logger(subsystem: "dev.sift.Sift", category: "app")
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = UsageHistory.makeEngine()
-    private lazy var panel = SearchPanel(model: SearchModel(engine: engine))
+    private let indexer = FileIndexer()
+    private lazy var panel = SearchPanel(model: SearchModel(engine: engine, indexer: indexer))
     private lazy var settings = SettingsWindow(
-        model: SettingsModel(engine: engine) { [weak self] in self?.register($0) ?? false }
+        model: SettingsModel(engine: engine, indexer: indexer) { [weak self] in self?.register($0) ?? false }
     )
     /// Serial, so an older scan never replaces a newer one.
     private let scanQueue = DispatchQueue(label: "dev.sift.Sift.apps", qos: .userInitiated)
@@ -28,9 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             logger.info("Indexed \(apps.count) apps")
         }
         // Watches before the first scan, so no change falls in between.
-        appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue, onChange: scan)
+        appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue) { _, _ in scan() }
         // Until the first scan finishes apps are missing from the results.
         scanQueue.async(execute: scan)
+        indexer.refresh()
         // These only change with macOS itself.
         scanQueue.async { [engine] in engine.setSettings(pages: SettingsPages.all()) }
     }

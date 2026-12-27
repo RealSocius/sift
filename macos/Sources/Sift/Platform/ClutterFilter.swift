@@ -1,9 +1,27 @@
 import Foundation
+import SiftBridge
 
 /// Recognizes files people don't look for by name: hidden ones, app data,
 /// installed packages, build output, and apps with their contents (app search
 /// covers those). Use one per search: it remembers which folders are projects.
 struct ClutterFilter {
+    /// The same rules for Sift's own index.
+    static func indexRules(home: String) -> IndexRules {
+        IndexRules(
+            generated: generated.map(String.init),
+            generatedInProjects: generatedInProjects.map(String.init),
+            projectFiles: projectFiles,
+            // Folders that Finder shows as one file.
+            packages: [
+                "band", "bundle", "docset", "fcpbundle", "framework", "imovielibrary", "key", "kext", "logicx",
+                "musiclibrary", "numbers", "pages", "photolibrary", "photoslibrary", "playground", "plugin", "rtfd",
+                "scptd", "sparsebundle", "tvlibrary", "xcarchive", "xcframework", "xcodeproj", "xcworkspace",
+            ],
+            skippedExtensions: ["app"],
+            skippedPaths: [home + "/Library", home + "/go/pkg/mod"]
+        )
+    }
+
     private static let library = NSHomeDirectory() + "/Library/"
     private static let iCloudDrive = library + "Mobile Documents/"
 

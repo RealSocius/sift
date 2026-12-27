@@ -137,6 +137,11 @@ impl History {
         Ok(())
     }
 
+    /// Everything the user has opened.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.items.keys().map(String::as_str)
+    }
+
     /// The path the user clearly prefers for `query`, if there is one.
     pub fn favorite(&self, query: &str, now: i64) -> Option<&str> {
         let choices = self.choices.get(&normalized(query))?;

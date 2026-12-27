@@ -12,10 +12,22 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     var pages: [SettingsPage] = []
     let settings = clock.measure { pages = SettingsPages.all() }
     engine.setSettings(pages: pages)
+    var index: FileIndex?
+    if FileSearchSetting.isOn, FileSource.saved == .sift {
+        let duration = clock.measure { index = FileIndexer.makeIndex() }
+        print("Indexed \(index!.count()) files and folders in \(duration)")
+    }
     var files: [Item] = []
-    let spotlight = clock.measure { files = FileSearchSetting.isOn ? FileSearch.searchNow(query) : [] }
+    let spotlight = clock.measure { files = FileSearchSetting.isOn && index == nil ? FileSearch.searchNow(query) : [] }
     var results: [SearchResult] = []
-    let search = clock.measure { results = engine.search(query: query, files: files, limit: UInt32(SearchModel.maxResults)) }
+    let limit = UInt32(SearchModel.maxResults)
+    let search = clock.measure {
+        results = if let index {
+            engine.searchIndex(query: query, index: index, files: [], limit: limit)
+        } else {
+            engine.search(query: query, files: files, limit: limit)
+        }
+    }
     for result in results {
         switch result {
         case .calculation(let value): print("= \(value)")

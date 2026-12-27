@@ -17,11 +17,13 @@ final class SearchModel {
 
     @ObservationIgnored var onResultsChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
+    @ObservationIgnored private let indexer: FileIndexer
     @ObservationIgnored private let fileSearch = FileSearch()
     @ObservationIgnored private var files: [Item] = []
 
-    init(engine: SiftEngine) {
+    init(engine: SiftEngine, indexer: FileIndexer) {
         self.engine = engine
+        self.indexer = indexer
     }
 
     func reset() {
@@ -50,6 +52,15 @@ final class SearchModel {
         return true
     }
 
+    /// Selects the item in a Finder window. Returns false if the selected
+    /// result isn't one Finder can show.
+    func revealSelection() -> Bool {
+        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+        recordUse(path, query: query)
+        return true
+    }
+
     private func open(_ path: String) {
         NSWorkspace.shared.open(URL(fileURLWithPath: path), configuration: .init()) { [weak self, query] _, error in
             if let error {
@@ -74,8 +85,16 @@ final class SearchModel {
         updateResults()
         selection = 0
         guard FileSearchSetting.isOn else { return }
+        let hasIndex = indexer.index != nil
+        let unreadable = indexer.unreadable.map { $0 + "/" }
+        if hasIndex, unreadable.isEmpty {
+            fileSearch.cancel()
+            files = []
+            return
+        }
         fileSearch.search(query) { [weak self] files in
-            self?.show(files)
+            // Beside Sift's index, Spotlight only covers what that couldn't read.
+            self?.show(hasIndex ? files.filter { file in unreadable.contains { file.path.hasPrefix($0) } } : files)
         }
     }
 
@@ -100,10 +119,25 @@ final class SearchModel {
     // Runs on the main thread: ranking what is already in memory is fast.
     private func updateResults() {
         let started = ContinuousClock.now
-        results = engine.search(query: query, files: files, limit: UInt32(Self.maxResults))
+        let limit = UInt32(Self.maxResults)
+        if FileSearchSetting.isOn, let index = indexer.index {
+            results = engine.searchIndex(query: query, index: index, files: files, limit: limit)
+        } else {
+            results = engine.search(query: query, files: files, limit: limit)
+        }
         headers = Self.headers(for: results)
         logger.debug("Ranking took \(String(describing: ContinuousClock.now - started))")
         onResultsChanged()
+    }
+}
+
+extension SearchResult {
+    /// Nil for what isn't a file, folder, or app.
+    var pathInFinder: String? {
+        switch self {
+        case .app(_, let path), .folder(_, let path), .file(_, let path): path
+        case .calculation, .setting: nil
+        }
     }
 }
 
