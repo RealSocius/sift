@@ -97,11 +97,13 @@ Yes. First turn off Spotlight's shortcut in System Settings → Keyboard → Key
 
 ### Why doesn't Sift find a file?
 
-Sift searches the names of files in your home folder, not their contents, using Spotlight's index. If Spotlight misses files or feels slow, set **File index** to **Sift** in the settings: Sift then keeps its own list of names in memory and follows changes as they happen. Either way it leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
+Sift searches the names of files in your home folder, not their contents, using Spotlight's index. If Spotlight misses files or feels slow, set **File index** to **Sift** in the settings: Sift then keeps its own list of names in memory and follows changes as they happen. Spotlight only fills in while Sift first reads your files, and for folders macOS doesn't let Sift read. Either way it leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
 
 ### What does Sift store?
 
 What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
+
+Sift's own file index, if you turn it on, is never saved to disk. Sift builds it again each time it starts.
 
 ### How do I uninstall it?
 
@@ -142,7 +144,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Settings window and updates
 - [x] Detecting newly installed and removed apps
 - [x] Pages of System Settings
-- [x] Do not rely on Spotlight index (optional, in the settings)
+- [x] Sift's own file index, as an option
 - [x] Show in Finder
 - [ ] Copy path
 - [ ] Typed paths like `~/Developer`
