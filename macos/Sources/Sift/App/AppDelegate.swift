@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = register(.saved(for: .search), for: .search)
         if ClipboardSetting.isOn { _ = register(.saved(for: .clipboard), for: .clipboard) }
         clipboard.refresh()
+        clipboard.startCleanup()
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         let scan = { [engine] in
             let apps = AppDiscovery.installedApps()

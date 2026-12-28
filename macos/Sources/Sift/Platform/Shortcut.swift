@@ -10,7 +10,7 @@ enum ShortcutAction: UInt32 {
         // By default Command-Space opens Spotlight and Control-Space switches
         // input sources.
         case .search: Shortcut(keyCode: kVK_Space, modifiers: .option)
-        case .clipboard: Shortcut(keyCode: kVK_ANSI_V, modifiers: [.control, .option])
+        case .clipboard: Shortcut(keyCode: kVK_ANSI_V, modifiers: .option)
         }
     }
 

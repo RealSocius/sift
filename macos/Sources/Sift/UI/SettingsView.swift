@@ -71,7 +71,7 @@ struct SettingsView: View {
         Toggle(isOn: $keepsClipboard) {
             Text("Keep clipboard history")
             if keepsClipboard, model.clipboard.isBlocked {
-                Text("macOS doesn’t let Sift read the clipboard. Allow it in [Privacy settings](\(Self.clipboardSettings)).")
+                Text("macOS doesn’t let Sift read the clipboard. Allow it in [Privacy settings](\(ClipboardSetting.systemSettings)).")
                     .foregroundStyle(.red)
             } else {
                 Text("Remembers text and images for 30 days, but not what password managers mark as secret.")
@@ -151,9 +151,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    private static let clipboardSettings =
-        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Pasteboard"
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"

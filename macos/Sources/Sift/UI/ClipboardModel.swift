@@ -22,6 +22,9 @@ final class ClipboardModel {
     /// The app to paste into.
     private(set) var activeApp: String?
 
+    /// macOS keeps Sift from recording, so new entries are missing.
+    var isBlocked: Bool { recorder.isBlocked }
+
     @ObservationIgnored private let recorder: ClipboardRecorder
 
     init(recorder: ClipboardRecorder) {
@@ -32,6 +35,7 @@ final class ClipboardModel {
     func reset() {
         canPaste = Paster.isAllowed
         activeApp = NSWorkspace.shared.frontmostApplication?.localizedName
+        recorder.refresh()
         recorder.recordChange()
         query = ""
         queryChanged()
@@ -81,7 +85,9 @@ final class ClipboardModel {
         selection = entries.firstIndex { $0.id == selected } ?? 0
     }
 
+    /// Set the selection afterwards, which reads the preview again.
     private func load() {
+        preview = nil  // A new entry can have the id of the one it replaced.
         do {
             entries = try recorder.history.search(query: query, limit: Self.maxEntries)
         } catch {

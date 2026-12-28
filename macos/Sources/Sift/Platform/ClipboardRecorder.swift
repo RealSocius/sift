@@ -7,6 +7,7 @@ import SiftBridge
 final class ClipboardRecorder {
     /// macOS has no notification for this. Checking only compares a number.
     private static let checkInterval: TimeInterval = 0.5
+    private static let cleanupInterval: TimeInterval = 24 * 3600
 
     /// macOS doesn't let Sift read the clipboard, or would ask every time.
     private(set) var isBlocked = false
@@ -17,6 +18,7 @@ final class ClipboardRecorder {
     /// Serial, so entries stay in order.
     @ObservationIgnored private let queue = DispatchQueue(label: "dev.sift.Sift.clipboard", qos: .utility)
     @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var cleanupTimer: Timer?
     @ObservationIgnored private var lastChange = 0
 
     init(pasteboard: NSPasteboard = .general) {
@@ -28,6 +30,27 @@ final class ClipboardRecorder {
         updateAccess()
         if ClipboardSetting.isOn, timer == nil { start() }
         if !ClipboardSetting.isOn { stop() }
+    }
+
+    /// Deletes old entries now and once a day, even while the setting is off.
+    func startCleanup() {
+        guard cleanupTimer == nil else { return }
+        removeOld()
+        let timer = Timer(timeInterval: Self.cleanupInterval, repeats: true) { [weak self] _ in self?.removeOld() }
+        timer.tolerance = Self.cleanupInterval / 10
+        RunLoop.main.add(timer, forMode: .common)
+        cleanupTimer = timer
+    }
+
+    /// Whether anything is stored, also from before the setting was turned off.
+    var hasEntries: Bool {
+        guard ClipboardStorage.exists else { return false }
+        return (try? history.search(query: "", limit: 1).isEmpty) == false
+    }
+
+    func clear() throws {
+        try history.clear()
+        onChange()
     }
 
     /// Puts an entry back on the clipboard. Returns false if it is gone.
@@ -65,6 +88,17 @@ final class ClipboardRecorder {
                 return
             }
             DispatchQueue.main.async { self?.onChange() }
+        }
+    }
+
+    private func removeOld() {
+        guard ClipboardStorage.exists else { return }
+        queue.async { [history] in
+            do {
+                try history.removeOld()
+            } catch {
+                logger.error("Could not delete old clipboard entries: \(error.localizedDescription)")
+            }
         }
     }
 

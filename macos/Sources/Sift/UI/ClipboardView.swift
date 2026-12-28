@@ -14,9 +14,15 @@ struct ClipboardView: View {
             PanelSearchField(symbol: "clipboard", prompt: "Search what you copied", text: $model.query)
             Divider()
             if model.entries.isEmpty {
-                Text(model.query.isEmpty ? "What you copy appears here." : "No matches")
-                    .foregroundStyle(.secondary)
-                    .frame(maxHeight: .infinity)
+                Group {
+                    if model.isBlocked {
+                        blockedNote
+                    } else {
+                        Text(model.query.isEmpty ? "What you copy appears here." : "No matches")
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .frame(maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
                     list.frame(width: Self.listWidth)
@@ -65,11 +71,18 @@ struct ClipboardView: View {
         }
     }
 
+    private var blockedNote: some View {
+        Text("macOS blocks new entries. [Allow access…](\(ClipboardSetting.systemSettings))")
+    }
+
     private var actions: some View {
         HStack(spacing: 16) {
-            Text("Clipboard History")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            Group {
+                if model.isBlocked { blockedNote } else { Text("Clipboard History") }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
             Spacer()
             KeyHint(action: "Remove", keys: "⌃X")
             if model.canPaste {

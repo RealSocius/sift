@@ -14,6 +14,12 @@ final class HistoryClearing {
         self.clearHistory = clearHistory
     }
 
+    /// Asks without the user having pressed the button.
+    func ask() {
+        reset()
+        isConfirming = true
+    }
+
     func clear() {
         do {
             try clearHistory()

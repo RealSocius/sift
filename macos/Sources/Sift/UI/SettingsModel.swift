@@ -26,7 +26,7 @@ final class SettingsModel {
         searchShortcut = ShortcutRecorder(action: .search) { register(.search, $0) }
         clipboardShortcut = ShortcutRecorder(action: .clipboard) { register(.clipboard, $0) }
         usageClearing = HistoryClearing { try engine.clearHistory() }
-        clipboardClearing = HistoryClearing { try clipboard.history.clear() }
+        clipboardClearing = HistoryClearing { try clipboard.clear() }
     }
 
     /// Reads what can change outside Sift, in System Settings.
@@ -54,7 +54,14 @@ final class SettingsModel {
     func clipboardSettingChanged() {
         cancelRecording()
         clipboard.refresh()
-        ClipboardSetting.isOn ? clipboardShortcut.turnOn() : clipboardShortcut.turnOff()
+        if ClipboardSetting.isOn {
+            clipboardShortcut.turnOn()
+            clipboardClearing.reset()
+        } else {
+            clipboardShortcut.turnOff()
+            // Otherwise what is stored would stay without the user noticing.
+            if clipboard.hasEntries { clipboardClearing.ask() }
+        }
     }
 
     func setLaunchesAtLogin(_ enabled: Bool) {
