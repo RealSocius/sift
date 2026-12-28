@@ -1,6 +1,8 @@
+import AppKit
 import Observation
 import ServiceManagement
 import SiftBridge
+import UniformTypeIdentifiers
 
 @Observable
 final class SettingsModel {
@@ -8,6 +10,7 @@ final class SettingsModel {
     private(set) var launchesAtLogin = false
     private(set) var hasFullDiskAccess = false
     private(set) var canPaste = false
+    private(set) var ignoredApps: [IgnoredApp] = []
 
     let searchShortcut: ShortcutRecorder
     let clipboardShortcut: ShortcutRecorder
@@ -34,6 +37,7 @@ final class SettingsModel {
         launchesAtLogin = LaunchAtLogin.isEnabled
         hasFullDiskAccess = FullDiskAccess.isGranted
         canPaste = Paster.isAllowed
+        ignoredApps = IgnoredApp.installed()
         isCommandSpaceTaken = Shortcut.commandSpace.isUsedBySystem
         searchShortcut.refresh()
         clipboardShortcut.refresh()
@@ -62,6 +66,22 @@ final class SettingsModel {
             // Otherwise what is stored would stay without the user noticing.
             if clipboard.hasEntries { clipboardClearing.ask() }
         }
+    }
+
+    func chooseIgnoredApps() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Ignore"
+        guard panel.runModal() == .OK else { return }
+        panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }.forEach(IgnoredApps.add)
+        ignoredApps = IgnoredApp.installed()
+    }
+
+    func stopIgnoring(_ app: IgnoredApp) {
+        IgnoredApps.remove(app.id)
+        ignoredApps = IgnoredApp.installed()
     }
 
     func setLaunchesAtLogin(_ enabled: Bool) {

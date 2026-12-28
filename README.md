@@ -122,7 +122,9 @@ Sift searches the names of files in your home folder, not their contents, using 
 
 What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
 
-If you turn on the clipboard history, Sift also stores the text and images you copy, in `clipboard.db` in the same folder. The file isn't encrypted. Sift deletes entries after 30 days, even if you turn the history off again, keeps at most 200 images, and leaves out what password managers mark as secret.
+If you turn on the clipboard history, Sift also stores the text and images you copy, in `clipboard.db` in the same folder. The file isn't encrypted. Sift deletes entries after 30 days, even if you turn the history off again, keeps at most 200 images, and leaves out what password managers mark as secret. Time Machine doesn't back the file up.
+
+Sift also ignores everything you copy in the apps under **Ignored apps** in the settings. Common password managers are there from the start. Add others you copy secrets in, such as your terminal. Secrets you copy anywhere else, such as in a browser, are stored like any other text.
 
 Sift's own file index, if you turn it on, is never saved to disk. Sift builds it again each time it starts.
 

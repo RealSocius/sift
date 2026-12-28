@@ -20,6 +20,10 @@ final class ClipboardRecorder {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var cleanupTimer: Timer?
     @ObservationIgnored private var lastChange = 0
+    /// Apps that were active since the last check. The user may copy something
+    /// and switch to another app before Sift notices.
+    @ObservationIgnored private var activeApps: Set<String> = []
+    @ObservationIgnored private var activationObserver: NSObjectProtocol?
 
     init(pasteboard: NSPasteboard = .general) {
         self.pasteboard = pasteboard
@@ -70,12 +74,19 @@ final class ClipboardRecorder {
     /// Remembers what was copied since the last check.
     func recordChange() {
         let change = pasteboard.changeCount
+        guard timer != nil else { return }
         // Apps clear the clipboard first; without types the content is yet to come.
-        guard timer != nil, change != lastChange, pasteboard.types?.isEmpty == false else { return }
+        if change != lastChange, pasteboard.types?.isEmpty != false { return }
+        let frontmost = NSWorkspace.shared.frontmostApplication
+        let current = Set([frontmost?.bundleIdentifier].compactMap(\.self))
+        let possibleSources = activeApps.union(current)
+        activeApps = current
+        guard change != lastChange else { return }
         lastChange = change
         updateAccess()
-        guard !isBlocked, let copied = ClipboardReader.read(pasteboard) else { return }
-        let source = NSWorkspace.shared.frontmostApplication?.localizedName
+        guard !isBlocked, possibleSources.isDisjoint(with: IgnoredApps.saved),
+              let copied = ClipboardReader.read(pasteboard) else { return }
+        let source = frontmost?.localizedName
         queue.async { [weak self, history] in
             guard let content = ClipboardReader.makeContent(from: copied) else {
                 logger.error("Could not read a copied image")
@@ -109,11 +120,20 @@ final class ClipboardRecorder {
         timer.tolerance = Self.checkInterval / 5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let id = app?.bundleIdentifier { self?.activeApps.insert(id) }
+        }
     }
 
     private func stop() {
         timer?.invalidate()
         timer = nil
+        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
+        activationObserver = nil
+        activeApps = []
     }
 
     private func updateAccess() {

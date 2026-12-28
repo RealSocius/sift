@@ -36,6 +36,7 @@ struct SettingsView: View {
                         onToggle: model.toggleRecording
                     )
                     pasteRow
+                    ignoredAppsRow
                 }
             }
             Section("Privacy") {
@@ -91,6 +92,26 @@ struct SettingsView: View {
             Text(model.canPaste
                 ? "↩ pastes into the app you’re using."
                 : "Needs Accessibility access. Without it, ↩ only copies.")
+        }
+    }
+
+    /// A menu, because a list could make the window taller than the screen.
+    private var ignoredAppsRow: some View {
+        LabeledContent {
+            Menu(model.ignoredApps.isEmpty ? "None" : model.ignoredApps.count == 1 ? "1 app" : "\(model.ignoredApps.count) apps") {
+                Button("Add…") { model.chooseIgnoredApps() }
+                if !model.ignoredApps.isEmpty {
+                    Section("Stop ignoring") {
+                        ForEach(model.ignoredApps) { app in
+                            Button(app.name) { model.stopIgnoring(app) }
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+        } label: {
+            Text("Ignored apps")
+            Text("Sift doesn’t remember what you copy in these apps.")
         }
     }
 
