@@ -160,6 +160,13 @@ impl SiftEngine {
     }
 }
 
+/// What is on the disk at a path that is still being typed; see
+/// `sift_core::list_path`.
+#[uniffi::export]
+pub fn list_path(path: String, limit: u32) -> Vec<SearchResult> {
+    from_core(sift_core::list_path(&path, limit as usize))
+}
+
 fn from_core(results: Vec<sift_core::SearchResult>) -> Vec<SearchResult> {
     results
         .into_iter()

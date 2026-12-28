@@ -436,14 +436,14 @@ fn below<'a>(path: &'a str, root: &str) -> Option<&'a str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A folder on disk that is deleted when the test ends.
-    struct Disk(String);
+    pub(crate) struct Disk(String);
 
     impl Disk {
-        fn new(name: &str, files: &[&str]) -> Self {
+        pub(crate) fn new(name: &str, files: &[&str]) -> Self {
             let path = std::env::temp_dir().join(format!("sift-index-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).unwrap();
@@ -462,7 +462,7 @@ mod tests {
             fs::write(full, "").unwrap();
         }
 
-        fn path(&self, path: &str) -> String {
+        pub(crate) fn path(&self, path: &str) -> String {
             format!("{}/{path}", self.0)
         }
 

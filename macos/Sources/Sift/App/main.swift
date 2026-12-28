@@ -23,7 +23,9 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     var results: [SearchResult] = []
     let limit = UInt32(SearchModel.maxResults)
     let search = clock.measure {
-        results = if let index {
+        results = if let path = TypedPath.expand(query) {
+            listPath(path: path, limit: limit)
+        } else if let index {
             engine.searchIndex(query: query, index: index, files: [], limit: limit)
         } else {
             engine.search(query: query, files: files, limit: limit)
