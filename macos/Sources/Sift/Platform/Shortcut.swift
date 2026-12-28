@@ -1,14 +1,39 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// The key combination that opens Sift.
+/// What a system-wide shortcut opens.
+enum ShortcutAction: UInt32 {
+    case search = 1, clipboard
+
+    var standard: Shortcut {
+        switch self {
+        // By default Command-Space opens Spotlight and Control-Space switches
+        // input sources.
+        case .search: Shortcut(keyCode: kVK_Space, modifiers: .option)
+        case .clipboard: Shortcut(keyCode: kVK_ANSI_V, modifiers: .option)
+        }
+    }
+
+    fileprivate var keyCodeKey: String {
+        switch self {
+        case .search: "shortcutKeyCode"
+        case .clipboard: "clipboardShortcutKeyCode"
+        }
+    }
+
+    fileprivate var modifiersKey: String {
+        switch self {
+        case .search: "shortcutModifiers"
+        case .clipboard: "clipboardShortcutModifiers"
+        }
+    }
+}
+
+/// A key combination that works in every app.
 struct Shortcut: Equatable {
     let keyCode: Int
     let modifiers: NSEvent.ModifierFlags
 
-    /// By default Command-Space opens Spotlight and Control-Space switches
-    /// input sources.
-    static let standard = Shortcut(keyCode: kVK_Space, modifiers: .option)
     static let commandSpace = Shortcut(keyCode: kVK_Space, modifiers: .command)
 
     private static let usableModifiers: NSEvent.ModifierFlags = [.control, .option, .shift, .command]
@@ -26,29 +51,28 @@ struct Shortcut: Equatable {
 
     // MARK: Storage
 
-    private static let keyCodeKey = "shortcutKeyCode"
-    private static let modifiersKey = "shortcutModifiers"
     /// Up to 0.1.1 only the key held with Space could change.
     private static let legacyKey = "shortcutModifier"
 
-    static var saved: Shortcut {
+    static func saved(for action: ShortcutAction) -> Shortcut {
         let defaults = UserDefaults.standard
-        if let keyCode = defaults.object(forKey: keyCodeKey) as? Int,
-           let modifiers = defaults.object(forKey: modifiersKey) as? Int {
+        if let keyCode = defaults.object(forKey: action.keyCodeKey) as? Int,
+           let modifiers = defaults.object(forKey: action.modifiersKey) as? Int {
             return Shortcut(keyCode: keyCode, modifiers: .init(rawValue: UInt(bitPattern: modifiers)))
         }
+        guard action == .search else { return action.standard }
         switch defaults.string(forKey: legacyKey) {
         case "command": return .commandSpace
         case "control": return Shortcut(keyCode: kVK_Space, modifiers: .control)
-        default: return .standard
+        default: return action.standard
         }
     }
 
-    func save() {
+    func save(for action: ShortcutAction) {
         let defaults = UserDefaults.standard
-        defaults.set(keyCode, forKey: Self.keyCodeKey)
-        defaults.set(Int(bitPattern: modifiers.rawValue), forKey: Self.modifiersKey)
-        defaults.removeObject(forKey: Self.legacyKey)
+        defaults.set(keyCode, forKey: action.keyCodeKey)
+        defaults.set(Int(bitPattern: modifiers.rawValue), forKey: action.modifiersKey)
+        if action == .search { defaults.removeObject(forKey: Self.legacyKey) }
     }
 
     // MARK: Conversions

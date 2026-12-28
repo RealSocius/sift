@@ -1,15 +1,18 @@
-import AppKit
 import SwiftUI
 
 struct SettingsView: View {
-    @Bindable var model: SettingsModel
+    let model: SettingsModel
     @AppStorage(FileSource.key) private var fileSource = FileSource.spotlight
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
+    @AppStorage(ClipboardSetting.key) private var keepsClipboard = false
 
     var body: some View {
         Form {
             Section("General") {
-                shortcutRow
+                ShortcutRow(
+                    title: "Open Sift", recorder: model.searchShortcut, note: commandSpaceNote,
+                    onToggle: model.toggleRecording
+                )
                 Toggle("Launch at login", isOn: Binding(
                     get: { model.launchesAtLogin },
                     set: { model.setLaunchesAtLogin($0) }
@@ -25,42 +28,69 @@ struct SettingsView: View {
                     fullDiskAccessRow
                 }
             }
-            Section("Privacy") { historyRow }
+            Section("Clipboard") {
+                clipboardToggle
+                if keepsClipboard {
+                    ShortcutRow(
+                        title: "Open clipboard history", recorder: model.clipboardShortcut,
+                        onToggle: model.toggleRecording
+                    )
+                    pasteRow
+                }
+            }
+            Section("Privacy") {
+                ClearingRow(
+                    title: "Usage history",
+                    explanation: "Ranks what you open often higher. It never leaves this Mac.",
+                    warning: "Sift forgets what you open and what you typed to find it. You can’t undo this.",
+                    clearing: model.usageClearing
+                )
+                ClearingRow(
+                    title: "Clipboard history",
+                    explanation: "What you copied in the last 30 days. It never leaves this Mac.",
+                    warning: "Sift forgets everything you copied. You can’t undo this.",
+                    clearing: model.clipboardClearing
+                )
+            }
             Section("Updates") { updateRow }
         }
         .formStyle(.grouped)
         .onChange(of: fileSource) { model.indexer.refresh() }
         .onChange(of: searchesFiles) { model.indexer.refresh() }
+        .onChange(of: keepsClipboard) { model.clipboardSettingChanged() }
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var shortcutRow: some View {
+    private var commandSpaceNote: Text? {
+        guard model.isCommandSpaceTaken else { return nil }
+        return Text("To use ⌘Space, first turn off Spotlight’s shortcut in [Keyboard settings](\(ShortcutRow.keyboardSettings)).")
+    }
+
+    private var clipboardToggle: some View {
+        Toggle(isOn: $keepsClipboard) {
+            Text("Keep clipboard history")
+            if keepsClipboard, model.clipboard.isBlocked {
+                Text("macOS doesn’t let Sift read the clipboard. Allow it in [Privacy settings](\(ClipboardSetting.systemSettings)).")
+                    .foregroundStyle(.red)
+            } else {
+                Text("Remembers text and images for 30 days, but not what password managers mark as secret.")
+            }
+        }
+    }
+
+    private var pasteRow: some View {
         LabeledContent {
-            if model.shortcut != .standard, !model.isRecording {
-                Button("Reset", systemImage: "arrow.counterclockwise") { model.use(.standard) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .help("Reset to \(Shortcut.standard.label)")
+            if model.canPaste {
+                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Button("Allow…") { Paster.requestAccess() }
             }
-            Button {
-                model.isRecording ? model.cancelRecording() : model.startRecording()
-            } label: {
-                Text(model.isRecording ? "Type shortcut…" : model.shortcut.label)
-                    .frame(minWidth: 100)
-            }
-            .help(model.isRecording ? "Press Esc to cancel" : "Click to change")
-            .accessibilityLabel("Shortcut")
-            .accessibilityValue(model.isRecording ? "Recording" : model.shortcut.label)
         } label: {
-            Text("Open Sift")
-            if let error = model.shortcutError {
-                Text(error).foregroundStyle(.red)
-            } else if model.isShortcutTaken {
-                Text("macOS uses \(model.shortcut.label) too. Turn it off in [Keyboard settings](\(Self.keyboardSettings)).")
-            } else if model.isCommandSpaceTaken {
-                Text("To use ⌘Space, first turn off Spotlight’s shortcut in [Keyboard settings](\(Self.keyboardSettings)).")
-            }
+            Text("Paste into apps")
+            Text(model.canPaste
+                ? "↩ pastes into the app you’re using."
+                : "Needs Accessibility access. Without it, ↩ only copies.")
         }
     }
 
@@ -98,25 +128,6 @@ struct SettingsView: View {
         }
     }
 
-    private var historyRow: some View {
-        LabeledContent {
-            Button(model.isHistoryCleared ? "Cleared" : "Clear…") { model.isConfirmingClear = true }
-                .disabled(model.isHistoryCleared)
-                .confirmationDialog("Clear usage history?", isPresented: $model.isConfirmingClear) {
-                    Button("Clear History", role: .destructive) { model.clearHistory() }
-                } message: {
-                    Text("Sift forgets what you open and what you typed to find it. You can’t undo this.")
-                }
-        } label: {
-            Text("Usage history")
-            if let error = model.historyError {
-                Text(error).foregroundStyle(.red)
-            } else {
-                Text("Ranks what you open often higher. It never leaves this Mac.")
-            }
-        }
-    }
-
     private var updateRow: some View {
         LabeledContent {
             switch model.updater.state {
@@ -140,8 +151,6 @@ struct SettingsView: View {
             }
         }
     }
-
-    private static let keyboardSettings = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown"

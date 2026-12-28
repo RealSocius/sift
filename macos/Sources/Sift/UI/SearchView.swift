@@ -3,36 +3,27 @@ import SiftBridge
 import SwiftUI
 
 struct SearchView: View {
-    static let width: CGFloat = 640
-    private static let fieldHeight: CGFloat = 60
     private static let rowHeight: CGFloat = 44
     private static let headerHeight: CGFloat = 32
     private static let listPadding: CGFloat = 8
 
     static func height(rows: Int, headers: Int) -> CGFloat {
-        guard rows > 0 else { return fieldHeight }
-        return fieldHeight + CGFloat(rows) * rowHeight + CGFloat(headers) * headerHeight + listPadding * 2
+        guard rows > 0 else { return PanelSearchField.height }
+        return PanelSearchField.height + CGFloat(rows) * rowHeight + CGFloat(headers) * headerHeight + listPadding * 2
     }
 
     @Bindable var model: SearchModel
     /// With whether to show the result in Finder instead of opening it.
     let onActivate: (Bool) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
-    @FocusState private var isFieldFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField(searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate", text: $model.query)
-                    .textFieldStyle(.plain)
-                    .autocorrectionDisabled()
-                    .focused($isFieldFocused)
-            }
-            .font(.system(size: 22))
-            .padding(.horizontal, 18)
-            .frame(height: Self.fieldHeight)
+            PanelSearchField(
+                symbol: "magnifyingglass",
+                prompt: searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate",
+                text: $model.query
+            )
 
             if !model.results.isEmpty {
                 VStack(spacing: 0) {
@@ -43,7 +34,6 @@ struct SearchView: View {
                         }
                         ResultRow(result: result, isSelected: index == model.selection)
                             .frame(height: Self.rowHeight)
-                            .contentShape(Rectangle())
                             .onTapGesture {
                                 model.selection = index
                                 onActivate(NSEvent.modifierFlags.contains(.command))
@@ -53,28 +43,7 @@ struct SearchView: View {
                 .padding(Self.listPadding)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .onAppear { isFieldFocused = true }
-    }
-}
-
-private struct GroupHeader: View {
-    let title: String
-    let hasLine: Bool
-
-    var body: some View {
-        Text(title)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .overlay(alignment: .top) {
-                if hasLine { Divider() }
-            }
-            .padding(.top, 6)  // Keeps the line off a selected row.
-            .padding(.horizontal, 10)
-            .accessibilityAddTraits(.isHeader)
+        .panelBackground()
     }
 }
 
@@ -128,14 +97,7 @@ private struct ResultRow: View {
         }
         .font(.system(size: 16))
         .lineLimit(1)
-        .padding(.horizontal, 10)
-        .frame(maxHeight: .infinity)
-        .background(
-            isSelected ? Color.accentColor.opacity(0.25) : .clear,
-            in: RoundedRectangle(cornerRadius: 8)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .panelRow(isSelected: isSelected)
     }
 
     /// Tells apart files that share a name.
@@ -153,8 +115,6 @@ private struct ResultRow: View {
 
     @ViewBuilder
     private func hint(_ action: String, keys: String = "↩") -> some View {
-        if isSelected {
-            Text("\(action) \(keys)").font(.system(size: 12)).foregroundStyle(.secondary)
-        }
+        if isSelected { KeyHint(action: action, keys: keys) }
     }
 }

@@ -1,100 +1,68 @@
-import AppKit
-import Carbon.HIToolbox
 import Observation
 import ServiceManagement
 import SiftBridge
 
 @Observable
 final class SettingsModel {
-    private(set) var shortcut = Shortcut.saved
-    private(set) var isRecording = false
-    private(set) var shortcutError: String?
-    /// macOS has the current shortcut too, so Sift may not open.
-    private(set) var isShortcutTaken = false
     private(set) var isCommandSpaceTaken = false
     private(set) var launchesAtLogin = false
     private(set) var hasFullDiskAccess = false
-    // Here because @State needs a macro the Command Line Tools don't include.
-    var isConfirmingClear = false
-    private(set) var isHistoryCleared = false
-    private(set) var historyError: String?
+    private(set) var canPaste = false
 
+    let searchShortcut: ShortcutRecorder
+    let clipboardShortcut: ShortcutRecorder
+    let usageClearing: HistoryClearing
+    let clipboardClearing: HistoryClearing
     let updater = Updater()
     let indexer: FileIndexer
+    let clipboard: ClipboardRecorder
 
-    /// Registers a shortcut, or none for nil. Returns false if macOS refuses.
-    @ObservationIgnored private let register: (Shortcut?) -> Bool
-    @ObservationIgnored private let engine: SiftEngine
-    @ObservationIgnored private var keyMonitor: Any?
-
-    init(engine: SiftEngine, indexer: FileIndexer, register: @escaping (Shortcut?) -> Bool) {
-        self.engine = engine
+    init(
+        engine: SiftEngine, indexer: FileIndexer, clipboard: ClipboardRecorder,
+        register: @escaping (ShortcutAction, Shortcut?) -> Bool
+    ) {
         self.indexer = indexer
-        self.register = register
+        self.clipboard = clipboard
+        searchShortcut = ShortcutRecorder(action: .search) { register(.search, $0) }
+        clipboardShortcut = ShortcutRecorder(action: .clipboard) { register(.clipboard, $0) }
+        usageClearing = HistoryClearing { try engine.clearHistory() }
+        clipboardClearing = HistoryClearing { try clipboard.clear() }
     }
 
     /// Reads what can change outside Sift, in System Settings.
     func refresh() {
         launchesAtLogin = LaunchAtLogin.isEnabled
         hasFullDiskAccess = FullDiskAccess.isGranted
-        isShortcutTaken = shortcut.isUsedBySystem
+        canPaste = Paster.isAllowed
         isCommandSpaceTaken = Shortcut.commandSpace.isUsedBySystem
+        searchShortcut.refresh()
+        clipboardShortcut.refresh()
+        clipboard.refresh()
     }
 
-    // MARK: Shortcut
-
-    func startRecording() {
-        guard !isRecording else { return }
-        isRecording = true
-        shortcutError = nil
-        // Otherwise pressing the current shortcut would open the panel.
-        _ = register(nil)
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.record(event)
-            return nil
-        }
+    func toggleRecording(_ shortcut: ShortcutRecorder) {
+        let wasRecording = shortcut.isRecording
+        cancelRecording()
+        if !wasRecording { shortcut.start() }
     }
 
     func cancelRecording() {
-        guard isRecording else { return }
-        stopMonitoring()
-        restoreShortcut()
+        searchShortcut.cancel()
+        clipboardShortcut.cancel()
     }
 
-    func use(_ new: Shortcut) {
-        stopMonitoring()
-        if register(new) {
-            shortcut = new
-            new.save()
-            shortcutError = nil
+    func clipboardSettingChanged() {
+        cancelRecording()
+        clipboard.refresh()
+        if ClipboardSetting.isOn {
+            clipboardShortcut.turnOn()
+            clipboardClearing.reset()
         } else {
-            restoreShortcut()
-            shortcutError = "\(new.label) isn’t available. Another app may be using it."
-        }
-        refresh()
-    }
-
-    private func record(_ event: NSEvent) {
-        if Int(event.keyCode) == kVK_Escape {
-            cancelRecording()
-        } else if let new = Shortcut(event: event) {
-            use(new)
-        } else {
-            shortcutError = "Include ⌘, ⌥, or ⌃."
+            clipboardShortcut.turnOff()
+            // Otherwise what is stored would stay without the user noticing.
+            if clipboard.hasEntries { clipboardClearing.ask() }
         }
     }
-
-    private func stopMonitoring() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
-        isRecording = false
-    }
-
-    private func restoreShortcut() {
-        shortcutError = register(shortcut) ? nil : "\(shortcut.label) isn’t available. Choose another shortcut."
-    }
-
-    // MARK: Everything else
 
     func setLaunchesAtLogin(_ enabled: Bool) {
         do {
@@ -107,20 +75,9 @@ final class SettingsModel {
         refresh()
     }
 
-    func clearHistory() {
-        do {
-            try engine.clearHistory()
-            isHistoryCleared = true
-            historyError = nil
-        } catch {
-            logger.error("Could not clear usage: \(error.localizedDescription, privacy: .public)")
-            historyError = "Couldn’t clear the history."
-        }
-    }
-
     func windowClosed() {
         cancelRecording()
-        isHistoryCleared = false
-        historyError = nil
+        usageClearing.reset()
+        clipboardClearing.reset()
     }
 }

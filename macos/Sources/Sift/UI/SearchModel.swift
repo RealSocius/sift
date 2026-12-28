@@ -171,12 +171,7 @@ final class SearchModel {
 
     private static func headers(for results: [SearchResult]) -> [Int: String] {
         let titles = results.map(\.groupTitle)
-        guard Set(titles).count > 1 else { return [:] }
-        var headers: [Int: String] = [:]
-        for (index, title) in titles.enumerated() where index == 0 || titles[index - 1] != title {
-            headers[index] = title
-        }
-        return headers
+        return Set(titles).count > 1 ? titles.groupStarts : [:]
     }
 
     // Runs on the main thread: ranking what is already in memory is fast.

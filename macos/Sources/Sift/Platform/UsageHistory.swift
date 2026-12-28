@@ -6,11 +6,8 @@ enum UsageHistory {
     /// Sift still works, but forgets on quit.
     static func makeEngine() -> SiftEngine {
         do {
-            let folder = try FileManager.default.url(
-                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
-            ).appendingPathComponent("Sift")
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            return try SiftEngine.withHistory(path: folder.appendingPathComponent("usage.db").path)
+            let file = try ApplicationSupport.folder().appendingPathComponent("usage.db")
+            return try SiftEngine.withHistory(path: file.path)
         } catch {
             logger.error("Usage history is unavailable: \(error.localizedDescription)")
             return SiftEngine()
