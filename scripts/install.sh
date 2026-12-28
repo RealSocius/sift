@@ -11,6 +11,24 @@ fail() { echo "$1" >&2; exit 1; }
 
 app_info() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null; }
 
+# -q ignores ~/.curlrc, which could send the downloads elsewhere.
+download() { curl -q -fsSL "$@"; }
+
+# Deletes the work folder, but first puts the old app back if it was moved
+# there and no new one took its place, such as when the script is stopped.
+cleanup() {
+    status=$?
+    trap '' HUP INT TERM
+    if [ -e "$work/old.app" ] && [ ! -e "$app" ] && ! mv "$work/old.app" "$app"; then
+        echo "Your old Sift is in $work/old.app." >&2
+    else
+        rm -rf "$work"
+    fi
+    # Bash 3.2 would exit with 0 after some errors, so success is explicit.
+    $finished || [ $status != 0 ] || status=1
+    exit $status
+}
+
 # A function, so nothing runs if the download of this script is cut short.
 main() {
     check=false
@@ -33,11 +51,10 @@ main() {
 
     # On the same disk as the app, so that swapping it in is a rename.
     work=$(mktemp -d "$(dirname "$app")/.sift-install.XXXXXX")
-    # Bash 3.2 would exit with 0 after some errors, so success is explicit.
     finished=false
-    trap 'status=$?; rm -rf "$work"; $finished || [ $status != 0 ] || status=1; exit $status' EXIT
+    trap cleanup EXIT
 
-    curl -fsSL --max-time 30 "$api" -o "$work/release.json" || fail "Couldn’t reach GitHub."
+    download --max-time 30 "$api" -o "$work/release.json" || fail "Couldn’t reach GitHub."
     release() { plutil -extract "$1" raw -o - "$work/release.json" 2>/dev/null; }
     latest=$(release tag_name) || fail "GitHub sent an unexpected answer."
     latest=${latest#v}
@@ -52,7 +69,7 @@ main() {
     echo "Downloading Sift ${latest}…"
     url=$(release assets.0.browser_download_url) || fail "Sift $latest has no download."
     digest=$(release assets.0.digest) || fail "Sift $latest has no checksum."
-    curl -fsSL --max-time 300 "$url" -o "$work/Sift.zip" || fail "The download failed."
+    download --max-time 300 "$url" -o "$work/Sift.zip" || fail "The download failed."
     [ "sha256:$(shasum -a 256 "$work/Sift.zip" | cut -d' ' -f1)" = "$digest" ] || fail "The download is damaged."
     ditto -x -k "$work/Sift.zip" "$work/new"
     new=$work/new/Sift.app
@@ -63,10 +80,7 @@ main() {
     if [ -n "$installed" ]; then
         mv "$app" "$work/old.app" || fail "macOS didn’t allow replacing $app."
     fi
-    if ! mv "$new" "$app"; then
-        [ -z "$installed" ] || mv "$work/old.app" "$app"
-        fail "macOS didn’t allow installing $app."
-    fi
+    mv "$new" "$app" || fail "macOS didn’t allow installing $app."
 
     # Two copies would compete for the keyboard shortcut.
     # -a, because Sift is this script's parent when updating from its settings.
