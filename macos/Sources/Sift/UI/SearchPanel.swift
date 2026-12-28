@@ -70,7 +70,25 @@ final class SearchPanel: NSPanel {
         case kVK_UpArrow: model.moveSelection(by: -1)
         case kVK_Return, kVK_ANSI_KeypadEnter: activate(inFinder: event.modifierFlags.contains(.command))
         case kVK_Escape: hide()
-        default: return false
+        case kVK_Tab: return completePath()
+        default:
+            guard isCopyPath(event) else { return false }
+            if model.copySelectionPath() { hide() }
+        }
+        return true
+    }
+
+    /// Finder's shortcut for the same.
+    private func isCopyPath(_ event: NSEvent) -> Bool {
+        event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option]
+            && event.charactersIgnoringModifiers?.lowercased() == "c"
+    }
+
+    private func completePath() -> Bool {
+        guard model.completeSelection() else { return false }
+        // Once the field shows the new text.
+        DispatchQueue.main.async { [weak self] in
+            (self?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil)
         }
         return true
     }

@@ -20,6 +20,10 @@ final class SearchModel {
     @ObservationIgnored private let indexer: FileIndexer
     @ObservationIgnored private let fileSearch = FileSearch()
     @ObservationIgnored private var files: [Item] = []
+    /// Concurrent, so a slow disk only holds up its own folders.
+    @ObservationIgnored private let pathQueue = DispatchQueue(
+        label: "dev.sift.Sift.paths", qos: .userInitiated, attributes: .concurrent
+    )
 
     init(engine: SiftEngine, indexer: FileIndexer) {
         self.engine = engine
@@ -42,8 +46,7 @@ final class SearchModel {
         guard results.indices.contains(selection) else { return false }
         switch results[selection] {
         case .calculation(let value):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(value, forType: .string)
+            copy(value)
         case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
         case .setting(_, let path):
@@ -59,6 +62,31 @@ final class SearchModel {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         recordUse(path, query: query)
         return true
+    }
+
+    /// Returns false if the selected result has no path.
+    func copySelectionPath() -> Bool {
+        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        copy(path)
+        recordUse(path, query: query)
+        return true
+    }
+
+    /// Fills in the selected name while a path is being typed. Returns false
+    /// if there is nothing to fill in.
+    func completeSelection() -> Bool {
+        guard TypedPath.expand(query) != nil, results.indices.contains(selection) else { return false }
+        switch results[selection] {
+        case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
+        case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
+        case .calculation, .app, .setting: return false
+        }
+        return true
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func open(_ path: String) {
@@ -80,6 +108,12 @@ final class SearchModel {
     }
 
     private func queryChanged() {
+        if let path = TypedPath.expand(query) {
+            fileSearch.cancel()
+            files = []
+            list(path)
+            return
+        }
         // Files from the previous query stay as candidates until new ones
         // arrive, so the list doesn't flicker while typing.
         updateResults()
@@ -100,10 +134,39 @@ final class SearchModel {
 
     private func show(_ newFiles: [Item]) {
         files = newFiles
-        // Keep a selection the user has moved on the same item.
+        keepSelection { updateResults() }
+    }
+
+    private func list(_ path: String) {
+        // Until the disk answers, only keep what still matches, so that Return
+        // never opens something else.
+        setResults(results.filter { result in
+            guard let shown = result.pathInFinder,
+                  let typed = shown.range(of: path, options: [.anchored, .caseInsensitive, .diacriticInsensitive])
+            else { return false }
+            return !shown[typed.upperBound...].contains("/")
+        })
+        selection = 0
+        pathQueue.async { [weak self, query] in
+            let found = listPath(path: path, limit: UInt32(Self.maxResults))
+            DispatchQueue.main.async {
+                guard let self, self.query == query else { return }
+                self.keepSelection { self.setResults(found) }
+            }
+        }
+    }
+
+    /// Keeps a selection the user has moved on the same item.
+    private func keepSelection(during update: () -> Void) {
         let selected = selection > 0 && results.indices.contains(selection) ? results[selection] : nil
-        updateResults()
+        update()
         selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
+    }
+
+    private func setResults(_ newResults: [SearchResult]) {
+        results = newResults
+        headers = Self.headers(for: results)
+        onResultsChanged()
     }
 
     private static func headers(for results: [SearchResult]) -> [Int: String] {
@@ -120,14 +183,13 @@ final class SearchModel {
     private func updateResults() {
         let started = ContinuousClock.now
         let limit = UInt32(Self.maxResults)
-        if FileSearchSetting.isOn, let index = indexer.index {
-            results = engine.searchIndex(query: query, index: index, files: files, limit: limit)
+        let ranked = if FileSearchSetting.isOn, let index = indexer.index {
+            engine.searchIndex(query: query, index: index, files: files, limit: limit)
         } else {
-            results = engine.search(query: query, files: files, limit: limit)
+            engine.search(query: query, files: files, limit: limit)
         }
-        headers = Self.headers(for: results)
         logger.debug("Ranking took \(String(describing: ContinuousClock.now - started))")
-        onResultsChanged()
+        setResults(ranked)
     }
 }
 

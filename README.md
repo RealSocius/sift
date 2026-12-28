@@ -76,6 +76,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | `safa` or `sfaari` | Safari |
 | `bluetooth` | That page of System Settings |
 | `readme` | Files and folders with that in their name |
+| `~/Developer/` or `/tmp/` | What is in that folder |
 | `120 / 4` | 30 |
 | `sqrt(9) + 2^3` | 11 |
 
@@ -84,6 +85,8 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | <kbd>↑</kbd> <kbd>↓</kbd> | Move through the results |
 | <kbd>↩</kbd> | Open the result, or copy a calculation |
 | <kbd>⌘</kbd> <kbd>↩</kbd> | Show the app, file, or folder in Finder |
+| <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Copy the path of the app, file, or folder |
+| <kbd>⇥</kbd> | Complete a path you're typing |
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
@@ -147,8 +150,8 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Pages of System Settings
 - [x] Sift's own file index, as an option
 - [x] Show in Finder
-- [ ] Copy path
-- [ ] Typed paths like `~/Developer`
+- [x] Copy path
+- [x] Typed paths like `~/Developer`
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, clipboard history, snippets, sync, or other platforms.

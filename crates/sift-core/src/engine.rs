@@ -31,7 +31,7 @@ pub enum SearchResult {
 
 impl SearchResult {
     /// `None` for a calculation.
-    fn path(&self) -> Option<&str> {
+    pub(crate) fn path(&self) -> Option<&str> {
         match self {
             Self::Calculation { .. } => None,
             Self::App { app: item } | Self::Folder { folder: item } | Self::File { file: item } => Some(&item.path),
