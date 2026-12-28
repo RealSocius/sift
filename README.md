@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1><img src="docs/images/icon.png" width="64" align="center" alt=""> Sift</h1>
+<h1><img src="docs/images/icon.png" width="48" align="absmiddle" alt=""> Sift</h1>
 
 **A fast, minimal, keyboard-first launcher for macOS.**
 
