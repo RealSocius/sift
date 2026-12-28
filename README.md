@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="Sift icon: a magnifying glass with a yellow dot in the lens">
-
-# Sift
+<h1><img src="docs/images/icon.png" width="64" align="center" alt=""> Sift</h1>
 
 **A fast, minimal, keyboard-first launcher for macOS.**
 
@@ -22,6 +20,7 @@
 ## Highlights
 
 - **Finds apps, files, and folders** as you type, and forgives typos in app names.
+- **Works with paths.** Browse a folder by typing `~/`, copy the path of a result, or show it in Finder.
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
