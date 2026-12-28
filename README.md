@@ -24,6 +24,7 @@
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
+- **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
@@ -89,7 +90,21 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
-In the settings you can change the shortcut, launch Sift at login, turn off file search, and clear your usage history. They're also in the menu bar, under the magnifying glass.
+### Clipboard history
+
+Turn on **Keep clipboard history** in the settings, then press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>V</kbd> to see what you copied.
+
+| Press | To |
+|---|---|
+| <kbd>↩</kbd> | Paste into the app you're using, or copy if Sift may not paste |
+| <kbd>⌘</kbd> <kbd>↩</kbd> | Copy without pasting |
+| <kbd>⌃</kbd> <kbd>X</kbd> | Remove the entry |
+
+To paste, Sift needs Accessibility access, which you can allow in the settings.
+
+### Settings
+
+In the settings you can change the shortcuts, launch Sift at login, turn off file search, and clear your history. They're also in the menu bar, under the magnifying glass.
 
 ## FAQ
 
@@ -105,18 +120,20 @@ Sift searches the names of files in your home folder, not their contents, using 
 
 What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
 
+If you turn on the clipboard history, Sift also stores the text and images you copy, in `clipboard.db` in the same folder. The file isn't encrypted. Sift deletes entries after 30 days, keeps at most 200 images, and leaves out what password managers mark as secret.
+
 Sift's own file index, if you turn it on, is never saved to disk. Sift builds it again each time it starts.
 
 ### How do I uninstall it?
 
-Turn off **Launch at login** in the settings, quit Sift from the menu bar, and move it to the Trash. To remove your usage history too, delete `~/Library/Application Support/Sift`.
+Turn off **Launch at login** in the settings, quit Sift from the menu bar, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
 
 ## How it works
 
 | Folder | Language | What it does |
 |---|---|---|
 | [`macos/`](macos) | Swift | The interface and every macOS API: shortcut, app discovery, Spotlight, launching |
-| [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, the file index, usage history, and the calculator, without any macOS APIs |
+| [`crates/sift-core`](crates/sift-core) | Rust | Matching, ranking, the file index, usage and clipboard history, and the calculator, without any macOS APIs |
 | [`crates/sift-bridge`](crates/sift-bridge) | Rust | Connects the two through [UniFFI](https://github.com/mozilla/uniffi-rs) |
 
 Results come in groups: apps, settings, folders, then files. Apps move below the others only if their name is a rough match and something else fits better, or if you type the full name of a settings page.
@@ -151,9 +168,10 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Show in Finder
 - [x] Copy path
 - [x] Typed paths like `~/Developer`
+- [x] Clipboard history
 - [ ] Notarized download
 
-Not planned: AI chat, plugins, clipboard history, snippets, sync, or other platforms.
+Not planned: AI chat, plugins, snippets, sync, or other platforms.
 
 ## License
 

@@ -35,7 +35,7 @@ pub enum SearchResult {
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum SiftError {
-    #[error("usage history: {reason}")]
+    #[error("history: {reason}")]
     History { reason: String },
 }
 
@@ -157,6 +157,134 @@ impl SiftEngine {
 impl SiftEngine {
     fn lock(&self) -> MutexGuard<'_, sift_core::Engine> {
         self.engine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CopiedImage {
+    pub png: Vec<u8>,
+    pub thumbnail: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(uniffi::Enum)]
+pub enum ClipboardContent {
+    Text { text: String },
+    Image { image: CopiedImage },
+}
+
+#[derive(uniffi::Enum)]
+pub enum ClipboardSummary {
+    /// Only the start.
+    Text { start: String },
+    Image { width: u32, height: u32 },
+}
+
+/// `copied_at` is in Unix seconds.
+#[derive(uniffi::Record)]
+pub struct ClipboardEntry {
+    pub id: i64,
+    pub summary: ClipboardSummary,
+    pub source: Option<String>,
+    pub copied_at: i64,
+}
+
+#[derive(uniffi::Object)]
+pub struct ClipboardHistory {
+    history: Mutex<sift_core::ClipboardHistory>,
+}
+
+#[uniffi::export]
+impl ClipboardHistory {
+    /// Keeps the history in a database at `path`, created if missing.
+    #[uniffi::constructor]
+    pub fn with_file(path: String) -> Result<Self, SiftError> {
+        let history = sift_core::ClipboardHistory::open(Path::new(&path))?;
+        Ok(Self { history: Mutex::new(history) })
+    }
+
+    /// Lasts only as long as this object.
+    #[uniffi::constructor]
+    pub fn temporary() -> Result<Self, SiftError> {
+        Ok(Self { history: Mutex::new(sift_core::ClipboardHistory::temporary()?) })
+    }
+
+    /// `source` is the name of the app it was copied in.
+    pub fn add(&self, content: ClipboardContent, source: Option<String>) -> Result<(), SiftError> {
+        Ok(self.lock().add(&content.into(), source.as_deref(), now())?)
+    }
+
+    /// Newest first; everything for an empty `query`.
+    pub fn search(&self, query: String, limit: u32) -> Result<Vec<ClipboardEntry>, SiftError> {
+        let entries = self.lock().search(&query, limit, now())?;
+        Ok(entries.into_iter().map(ClipboardEntry::from).collect())
+    }
+
+    /// Nil if it was removed.
+    pub fn content(&self, id: i64) -> Result<Option<ClipboardContent>, SiftError> {
+        Ok(self.lock().content(id)?.map(ClipboardContent::from))
+    }
+
+    /// Nil for text, or if it was removed.
+    pub fn thumbnail(&self, id: i64) -> Result<Option<Vec<u8>>, SiftError> {
+        Ok(self.lock().thumbnail(id)?)
+    }
+
+    /// Moves the entry to the top.
+    pub fn record_use(&self, id: i64) -> Result<(), SiftError> {
+        Ok(self.lock().record_use(id, now())?)
+    }
+
+    pub fn remove(&self, id: i64) -> Result<(), SiftError> {
+        Ok(self.lock().remove(id)?)
+    }
+
+    pub fn clear(&self) -> Result<(), SiftError> {
+        Ok(self.lock().clear()?)
+    }
+
+    /// Deletes what is too old to keep. Adding does this too.
+    pub fn remove_old(&self) -> Result<(), SiftError> {
+        Ok(self.lock().remove_old(now())?)
+    }
+}
+
+impl ClipboardHistory {
+    fn lock(&self) -> MutexGuard<'_, sift_core::ClipboardHistory> {
+        self.history.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl From<ClipboardContent> for sift_core::ClipboardContent {
+    fn from(content: ClipboardContent) -> Self {
+        match content {
+            ClipboardContent::Text { text } => Self::Text(text),
+            ClipboardContent::Image { image: CopiedImage { png, thumbnail, width, height } } => {
+                Self::Image(sift_core::CopiedImage { png, thumbnail, width, height })
+            }
+        }
+    }
+}
+
+impl From<sift_core::ClipboardContent> for ClipboardContent {
+    fn from(content: sift_core::ClipboardContent) -> Self {
+        match content {
+            sift_core::ClipboardContent::Text(text) => Self::Text { text },
+            sift_core::ClipboardContent::Image(sift_core::CopiedImage { png, thumbnail, width, height }) => {
+                Self::Image { image: CopiedImage { png, thumbnail, width, height } }
+            }
+        }
+    }
+}
+
+impl From<sift_core::ClipboardEntry> for ClipboardEntry {
+    fn from(entry: sift_core::ClipboardEntry) -> Self {
+        let summary = match entry.summary {
+            sift_core::ClipboardSummary::Text(start) => ClipboardSummary::Text { start },
+            sift_core::ClipboardSummary::Image { width, height } => ClipboardSummary::Image { width, height },
+        };
+        Self { id: entry.id, summary, source: entry.source, copied_at: entry.copied_at }
     }
 }
 

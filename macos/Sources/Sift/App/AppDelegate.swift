@@ -7,21 +7,27 @@ let logger = Logger(subsystem: "dev.sift.Sift", category: "app")
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = UsageHistory.makeEngine()
     private let indexer = FileIndexer()
-    private lazy var panel = SearchPanel(model: SearchModel(engine: engine, indexer: indexer))
+    private let clipboard = ClipboardRecorder()
+    private lazy var searchPanel = SearchPanel(model: SearchModel(engine: engine, indexer: indexer))
+    private lazy var clipboardPanel = ClipboardPanel(model: ClipboardModel(recorder: clipboard))
     private lazy var settings = SettingsWindow(
-        model: SettingsModel(engine: engine, indexer: indexer) { [weak self] in self?.register($0) ?? false }
+        model: SettingsModel(engine: engine, indexer: indexer, clipboard: clipboard) { [weak self] action, shortcut in
+            self?.register(shortcut, for: action) ?? false
+        }
     )
     /// Serial, so an older scan never replaces a newer one.
     private let scanQueue = DispatchQueue(label: "dev.sift.Sift.apps", qos: .userInitiated)
     private var appWatcher: FolderWatcher?
-    private var hotKey: HotKey?
+    private var hotKeys: [ShortcutAction: HotKey] = [:]
     private var statusItem: NSStatusItem?
-    private var showItem: NSMenuItem?
+    private var menuItems: [ShortcutAction: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
         statusItem = makeStatusItem()
-        _ = register(Shortcut.saved)
+        _ = register(.saved(for: .search), for: .search)
+        if ClipboardSetting.isOn { _ = register(.saved(for: .clipboard), for: .clipboard) }
+        clipboard.refresh()
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         let scan = { [engine] in
             let apps = AppDiscovery.installedApps()
@@ -39,12 +45,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Opening Sift again while it runs shows the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        panel.show()
+        searchPanel.show()
         return false
     }
 
-    @objc private func showPanel() {
-        panel.show()
+    @objc private func showSearch() {
+        searchPanel.show()
+    }
+
+    @objc private func showClipboard() {
+        clipboardPanel.show()
     }
 
     @objc private func showSettings() {
@@ -52,20 +62,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Replaces the registered shortcut. Returns false if macOS refuses.
-    private func register(_ shortcut: Shortcut?) -> Bool {
-        hotKey = nil  // First, because the same keys can't be registered twice.
+    private func register(_ shortcut: Shortcut?, for action: ShortcutAction) -> Bool {
+        hotKeys[action] = nil  // First, because the same keys can't be registered twice.
         guard let shortcut else { return true }
-        hotKey = HotKey(keyCode: UInt32(shortcut.keyCode), modifiers: shortcut.carbonModifiers) { [weak self] in
-            self?.panel.toggle()
+        hotKeys[action] = HotKey(
+            id: action.rawValue, keyCode: UInt32(shortcut.keyCode), modifiers: shortcut.carbonModifiers
+        ) { [weak self] in
+            self?.panel(for: action).toggle()
         }
-        guard hotKey != nil else {
+        guard hotKeys[action] != nil else {
             logger.error("Could not register the shortcut; use the menu bar icon")
             return false
         }
         logger.info("Shortcut: \(shortcut.label, privacy: .public)")
-        showItem?.keyEquivalent = shortcut.menuKey
-        showItem?.keyEquivalentModifierMask = shortcut.modifiers
+        menuItems[action]?.keyEquivalent = shortcut.menuKey
+        menuItems[action]?.keyEquivalentModifierMask = shortcut.modifiers
         return true
+    }
+
+    private func panel(for action: ShortcutAction) -> FloatingPanel {
+        switch action {
+        case .search: searchPanel
+        case .clipboard: clipboardPanel
+        }
     }
 
     /// Never visible, but shortcuts such as ⌘V and ⌘W only work through a menu.
@@ -93,13 +112,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Sift")
         let menu = NSMenu()
-        let show = menu.addItem(withTitle: "Show Sift", action: #selector(showPanel), keyEquivalent: "")
-        show.target = self
-        showItem = show
+        menuItems[.search] = menu.addItem(withTitle: "Show Sift", action: #selector(showSearch), keyEquivalent: "")
+        menuItems[.clipboard] = menu.addItem(
+            withTitle: "Clipboard History", action: #selector(showClipboard), keyEquivalent: ""
+        )
+        menuItems.values.forEach { $0.target = self }
         menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Sift", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         item.menu = menu
         return item
+    }
+}
+
+extension AppDelegate: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem != menuItems[.clipboard] || ClipboardSetting.isOn
     }
 }
