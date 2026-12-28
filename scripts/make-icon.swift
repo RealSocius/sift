@@ -1,4 +1,4 @@
-// Draws the app icon: a magnifying glass that is also a sieve, with one find.
+// Draws the app icon: a magnifying glass with one find in it.
 // Run `swift scripts/make-icon.swift` after changing it.
 import AppKit
 
@@ -22,7 +22,7 @@ func draw(pixels: Int) -> Data {
     )!
     let scale = CGFloat(pixels) / 1024
     context.scaleBy(x: scale, y: scale)
-    // Fine detail turns to mush at small sizes.
+    // Thin shapes fade at small sizes.
     let isSmall = pixels <= 32
 
     // Apple's icon grid: an 824-point tile with room for its shadow.
@@ -30,60 +30,35 @@ func draw(pixels: Int) -> Data {
     context.saveGState()
     context.setShadow(offset: CGSize(width: 0, height: -10 * scale), blur: 24 * scale, color: color(0x000000, 0.3))
     context.addPath(tile)
-    context.setFillColor(color(0x3B2FB8))
+    context.setFillColor(color(0xBF2F2C))
     context.fillPath()
     context.restoreGState()
     context.saveGState()
     context.addPath(tile)
     context.clip()
-    let background = CGGradient(colorsSpace: space, colors: [color(0x6A7BFF), color(0x3A2BB0)] as CFArray, locations: [0, 1])!
+    let background = CGGradient(colorsSpace: space, colors: [color(0xF4654A), color(0xBF2F2C)] as CFArray, locations: [0, 1])!
     context.drawLinearGradient(background, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
     context.restoreGState()
 
-    let center = CGPoint(x: 466, y: 558)
-    let radius: CGFloat = 212
-    let rim: CGFloat = isSmall ? 76 : 56
+    let center = CGPoint(x: 470, y: 554)
+    let radius: CGFloat = 204
+    context.setStrokeColor(color(0xFFF8E8))
 
     // Handle
-    let diagonal = CGFloat(0.5).squareRoot()
-    context.setStrokeColor(color(0xFFFFFF))
     context.setLineCap(.round)
-    context.setLineWidth(isSmall ? 96 : 80)
-    let start = radius + 30
-    context.move(to: CGPoint(x: center.x + start * diagonal, y: center.y - start * diagonal))
-    context.addLine(to: CGPoint(x: 752, y: 272))
+    context.setLineWidth(isSmall ? 108 : 96)
+    context.move(to: CGPoint(x: 628, y: 396))
+    context.addLine(to: CGPoint(x: 740, y: 284))
     context.strokePath()
 
-    // Glass and mesh
-    let lens = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
-    context.setFillColor(color(0x1E1670, 0.35))
-    context.fillEllipse(in: lens)
-    if !isSmall {
-        context.saveGState()
-        context.addEllipse(in: lens)
-        context.clip()
-        context.setStrokeColor(color(0xFFFFFF, 0.42))
-        context.setLineWidth(14)
-        for offset in stride(from: CGFloat(-135), through: 135, by: 90) {
-            context.move(to: CGPoint(x: center.x + offset, y: lens.minY))
-            context.addLine(to: CGPoint(x: center.x + offset, y: lens.maxY))
-            context.move(to: CGPoint(x: lens.minX, y: center.y + offset))
-            context.addLine(to: CGPoint(x: lens.maxX, y: center.y + offset))
-        }
-        context.strokePath()
-        context.restoreGState()
-    }
+    // Rim
+    context.setLineWidth(isSmall ? 80 : 68)
+    context.strokeEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
 
-    // The find fills the middle hole of the mesh.
-    let find: CGFloat = isSmall ? 170 : 104
-    context.setFillColor(color(0xFFC93C))
-    let spot = CGRect(x: center.x - find / 2, y: center.y - find / 2, width: find, height: find)
-    context.addPath(CGPath(roundedRect: spot, cornerWidth: find * 0.26, cornerHeight: find * 0.26, transform: nil))
-    context.fillPath()
-
-    context.setStrokeColor(color(0xFFFFFF))
-    context.setLineWidth(rim)
-    context.strokeEllipse(in: lens)
+    // The find
+    let find: CGFloat = isSmall ? 208 : 192
+    context.setFillColor(color(0xFFC22E))
+    context.fillEllipse(in: CGRect(x: center.x - find / 2, y: center.y - find / 2, width: find, height: find))
 
     return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
 }

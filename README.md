@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="128" alt="Sift icon: a magnifying glass with the mesh of a sieve">
+<img src="docs/images/icon.png" width="128" alt="Sift icon: a magnifying glass with a yellow dot in the lens">
 
 # Sift
 
