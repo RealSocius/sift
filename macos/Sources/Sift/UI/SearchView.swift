@@ -6,13 +6,12 @@ struct SearchView: View {
     private static let listPadding: CGFloat = 8
 
     @Bindable var model: SearchModel
-    /// With whether to show the result in Finder instead of opening it.
-    let onActivate: (Bool) -> Void
+    let onPerform: (SearchAction) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
 
     /// Small before the user types, then always the same, so that it stays still.
     static func height(for model: SearchModel, atMost maximum: CGFloat) -> CGFloat {
-        guard model.isStart else { return maximum }
+        guard model.isStart, model.selectedAction == nil else { return maximum }
         guard !model.results.isEmpty else { return PanelSearchField.height }
         let rows = CGFloat(model.results.count) * ResultRow.height + CGFloat(model.headers.count) * GroupHeader.height
         return min(PanelSearchField.height + rows + listPadding * 2 + PanelLayout.footerHeight, maximum)
@@ -36,6 +35,11 @@ struct SearchView: View {
             }
         }
         .panelBackground()
+        .overlay(alignment: .bottomTrailing) {
+            if let selectedAction = model.selectedAction {
+                ActionMenu(actions: model.actions, selection: selectedAction, onPerform: onPerform)
+            }
+        }
     }
 
     private var list: some View {
@@ -52,7 +56,7 @@ struct SearchView: View {
                             )
                             .onTapGesture {
                                 model.selection = index
-                                onActivate(NSEvent.modifierFlags.contains(.command))
+                                onPerform(NSEvent.modifierFlags.contains(.command) ? .showInFinder : .open)
                             }
                         }
                     }
@@ -70,8 +74,10 @@ struct SearchView: View {
         } keys: {
             if let selected = model.selectedResult {
                 if let id = selected.id {
-                    KeyHint(action: model.favorites.contains(id) ? "Unfavorite" : "Favorite", keys: "⇧⌘F")
-                    if selected.pathInFinder != nil { KeyHint(action: "Show in Finder", keys: "⌘↩") }
+                    KeyHint(
+                        action: model.favorites.contains(id) ? "Unfavorite" : "Favorite", keys: SearchAction.addFavorite.keys
+                    )
+                    KeyHint(action: "Actions", keys: "⌘K")
                 }
                 KeyHint(action: selected.actionTitle)
             }

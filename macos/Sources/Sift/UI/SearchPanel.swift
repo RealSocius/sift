@@ -8,8 +8,8 @@ final class SearchPanel: FloatingPanel {
     init(model: SearchModel) {
         self.model = model
         super.init()
-        setContent(SearchView(model: model) { [weak self] in self?.activate(inFinder: $0) })
-        model.onResultsChanged = { [weak self] in self?.fitToContent() }
+        setContent(SearchView(model: model) { [weak self] in self?.perform($0) })
+        model.onLayoutChanged = { [weak self] in self?.fitToContent() }
     }
 
     override func show() {
@@ -20,13 +20,18 @@ final class SearchPanel: FloatingPanel {
     }
 
     override func handleKey(_ event: NSEvent) -> Bool {
+        if let selectedAction = model.selectedAction {
+            handleMenuKey(event, selectedAction: selectedAction)
+            return true
+        }
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveSelection(by: 1)
         case kVK_UpArrow: model.moveSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: activate(inFinder: event.modifierFlags.contains(.command))
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(event.modifierFlags.contains(.command) ? .showInFinder : .open)
         case kVK_Tab: return completePath()
-        case _ where event.isShortcut("c", [.command, .option]): if model.copySelectionPath() { hide() }
-        case _ where event.isShortcut("f", [.command, .shift]): if !model.toggleFavorite() { NSSound.beep() }
+        case _ where event.isShortcut("k", .command): model.toggleActions()
+        case _ where event.isShortcut("c", [.command, .option]): perform(.copyPath)
+        case _ where event.isShortcut("f", [.command, .shift]): perform(.addFavorite)
         default: return super.handleKey(event)
         }
         return true
@@ -41,8 +46,25 @@ final class SearchPanel: FloatingPanel {
         return true
     }
 
-    private func activate(inFinder: Bool) {
-        if inFinder ? model.revealSelection() : model.activateSelection() { hide() }
+    private func handleMenuKey(_ event: NSEvent, selectedAction: Int) {
+        switch Int(event.keyCode) {
+        case kVK_DownArrow: model.moveActionSelection(by: 1)
+        case kVK_UpArrow: model.moveActionSelection(by: -1)
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(model.actions[selectedAction])
+        case kVK_Escape: model.toggleActions()
+        case _ where event.isShortcut("k", .command): model.toggleActions()
+        default: break
+        }
+    }
+
+    private func perform(_ action: SearchAction) {
+        if model.selectedAction != nil { model.toggleActions() }
+        switch action {
+        case .open: if model.activateSelection() { hide() }
+        case .showInFinder: if model.revealSelection() { hide() }
+        case .copyPath: if model.copySelectionPath() { hide() }
+        case .addFavorite, .removeFavorite: if !model.toggleFavorite() { NSSound.beep() }
+        }
     }
 
     private func fitToContent() {

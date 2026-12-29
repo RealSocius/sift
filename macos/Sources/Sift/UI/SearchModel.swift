@@ -15,9 +15,13 @@ final class SearchModel {
     private(set) var headers: [Int: String] = [:]
     private(set) var favorites: Set<String> = []
     var selection = 0
+    /// The selected action while the menu with all of them is open.
+    private(set) var selectedAction: Int? {
+        didSet { onLayoutChanged() }
+    }
 
     @ObservationIgnored var onCommand: (BuiltInCommand) -> Void = { _ in }
-    @ObservationIgnored var onResultsChanged: () -> Void = {}
+    @ObservationIgnored var onLayoutChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private let indexer: FileIndexer
     @ObservationIgnored private let fileSearch = FileSearch()
@@ -36,6 +40,7 @@ final class SearchModel {
         fileSearch.cancel()
         files = []
         favorites = Set(engine.favorites())
+        selectedAction = nil
         query = ""
         updateResults()  // What to start with may have changed.
         selection = 0
@@ -43,6 +48,22 @@ final class SearchModel {
 
     var selectedResult: SearchResult? {
         results.indices.contains(selection) ? results[selection] : nil
+    }
+
+    /// For the selected result.
+    var actions: [SearchAction] {
+        guard let selectedResult, let id = selectedResult.id else { return [] }
+        let files: [SearchAction] = selectedResult.pathInFinder == nil ? [] : [.showInFinder, .copyPath]
+        return [.open] + files + [favorites.contains(id) ? .removeFavorite : .addFavorite]
+    }
+
+    func toggleActions() {
+        selectedAction = selectedAction == nil && !actions.isEmpty ? 0 : nil
+    }
+
+    func moveActionSelection(by offset: Int) {
+        guard let selectedAction else { return }
+        self.selectedAction = (selectedAction + offset + actions.count) % actions.count
     }
 
     func moveSelection(by offset: Int) {
@@ -192,17 +213,19 @@ final class SearchModel {
         }
     }
 
-    /// Keeps a selection the user has moved on the same item.
+    /// Keeps a selection the user has moved, or opened the menu for, on the same item.
     private func keepSelection(during update: () -> Void) {
-        let selected = selection > 0 ? selectedResult : nil
+        let selected = selection > 0 || selectedAction != nil ? selectedResult : nil
         update()
-        selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
+        let newSelection = selected.flatMap { results.firstIndex(of: $0) }
+        selection = newSelection ?? 0
+        if newSelection == nil { selectedAction = nil }
     }
 
     private func setResults(_ newResults: [SearchResult], headers newHeaders: [Int: String]? = nil) {
         results = newResults
         headers = newHeaders ?? Self.headers(for: results)
-        onResultsChanged()
+        onLayoutChanged()
     }
 
     private func showStart() {
