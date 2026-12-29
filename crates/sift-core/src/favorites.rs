@@ -33,11 +33,15 @@ impl Favorites {
         &self.ids
     }
 
+    pub fn is_full(&self) -> bool {
+        self.ids.len() >= MAX_FAVORITES
+    }
+
     /// Adds `id`, or removes it if it is one already. Returns false if there
     /// is no room for more.
     pub fn toggle(&mut self, id: &str) -> rusqlite::Result<bool> {
         let position = self.ids.iter().position(|favorite| favorite == id);
-        if position.is_none() && self.ids.len() == MAX_FAVORITES {
+        if position.is_none() && self.is_full() {
             return Ok(false);
         }
         let statement = match position {

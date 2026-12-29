@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         clipboard.refresh()
         clipboard.startCleanup()
         engine.setCommands(commands: BuiltInCommand.all)
+        engine.setPackages(extensions: ClutterFilter.indexRules(home: NSHomeDirectory()).packages)
         searchModel.onCommand = { [weak self] in self?.run($0) }
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         let scan = { [engine] in

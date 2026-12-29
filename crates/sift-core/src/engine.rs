@@ -65,6 +65,8 @@ pub struct Engine {
     apps: Vec<Item>,
     settings: Vec<SettingsPage>,
     commands: Vec<Command>,
+    /// Extensions of folders that count as files, such as `numbers`.
+    packages: HashSet<String>,
     history: History,
     favorites: Favorites,
 }
@@ -87,14 +89,27 @@ impl Engine {
         self.commands = commands;
     }
 
+    /// Replaces the extensions of folders that count as files.
+    pub fn set_packages(&mut self, extensions: HashSet<String>) {
+        self.packages = extensions;
+    }
+
     /// Paths, or the ids of commands, in the order they were added.
     pub fn favorites(&self) -> &[String] {
         self.favorites.ids()
     }
 
     /// Adds a path or the id of a command, or removes it if it is a favorite
-    /// already. Returns false if there is no room for more.
+    /// already. If there is no room, it takes the place of one that no longer
+    /// exists. Returns false if all still do.
     pub fn toggle_favorite(&mut self, id: &str) -> rusqlite::Result<bool> {
+        if self.favorites.is_full() && !self.favorites().iter().any(|favorite| favorite == id) {
+            // Nobody can remove these by hand, because `start` leaves them out.
+            let gone = self.favorites().iter().find(|id| self.find(id).is_none() && !Path::new(id).exists()).cloned();
+            if let Some(gone) = gone {
+                self.favorites.toggle(&gone)?;
+            }
+        }
         self.favorites.toggle(id)
     }
 
@@ -126,8 +141,21 @@ impl Engine {
         if let Some(command) = self.commands.iter().find(|command| command.id == id) {
             return Some(SearchResult::Command { command: command.clone() });
         }
-        let is_folder = fs::metadata(id).ok()?.is_dir();
-        let name = Path::new(id).file_name()?.to_str()?.to_owned();
+        let path = Path::new(id);
+        let is_directory = fs::metadata(path).ok()?.is_dir();
+        let name = path.file_name()?.to_str()?.to_owned();
+        let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
+        match extension {
+            // Not in `apps` until the first scan is done.
+            "app" if is_directory => {
+                let name = name.trim_end_matches(".app").to_owned();
+                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false } });
+            }
+            // A page of the settings. Its name isn't known until those are read.
+            "appex" if is_directory => return None,
+            _ => {}
+        }
+        let is_folder = is_directory && !self.packages.contains(extension);
         let item = Item { name, path: id.to_owned(), is_folder };
         Some(if is_folder { SearchResult::Folder { folder: item } } else { SearchResult::File { file: item } })
     }
@@ -338,6 +366,7 @@ fn score_app(query: &mut Query, app: &Item) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::tests::Disk;
 
     fn item(name: &str, path: &str) -> Item {
         Item { name: name.into(), path: path.into(), is_folder: false }
@@ -558,6 +587,38 @@ mod tests {
         engine.clear_history().unwrap();
         let start = engine.start(9);
         assert_eq!((start.favorites.len(), start.recent.len()), (2, 0));
+    }
+
+    #[test]
+    fn starts_with_the_right_kinds_before_the_first_scan() {
+        let disk = Disk::new("start-kinds", &["Tool.app/x", "Page.appex/x", "Sheet.numbers/x", "Folder/x"]);
+        let mut engine = Engine::default();
+        engine.set_packages(HashSet::from(["numbers".to_owned()]));
+        for name in ["Tool.app", "Page.appex", "Sheet.numbers", "Folder"] {
+            assert!(engine.toggle_favorite(&disk.path(name)).unwrap());
+        }
+        let favorites = engine.start(9).favorites;
+        assert!(matches!(&favorites[0], SearchResult::App { app } if app.name == "Tool"));
+        assert!(matches!(&favorites[1], SearchResult::File { file } if file.name == "Sheet.numbers"));
+        assert!(matches!(&favorites[2], SearchResult::Folder { folder } if folder.name == "Folder"));
+        assert_eq!(favorites.len(), 3);
+    }
+
+    #[test]
+    fn favorites_that_are_gone_make_room() {
+        let disk = Disk::new("favorites-gone", &["1", "2", "3", "4", "5", "6", "7", "8", "new", "newer"]);
+        let mut engine = Engine::default();
+        for number in 1..=8 {
+            assert!(engine.toggle_favorite(&disk.path(&number.to_string())).unwrap());
+        }
+        assert!(engine.toggle_favorite("/gone").unwrap());
+        assert!(engine.toggle_favorite(&disk.path("new")).unwrap());
+        assert!(!engine.favorites().contains(&"/gone".to_owned()));
+        assert_eq!(engine.start(9).favorites.len(), 9);
+        assert!(!engine.toggle_favorite(&disk.path("newer")).unwrap());
+        // Removing one never costs another.
+        assert!(engine.toggle_favorite(&disk.path("1")).unwrap());
+        assert_eq!(engine.favorites().len(), 8);
     }
 
     #[test]

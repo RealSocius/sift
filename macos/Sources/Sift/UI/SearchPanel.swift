@@ -27,14 +27,25 @@ final class SearchPanel: FloatingPanel {
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveSelection(by: 1)
         case kVK_UpArrow: model.moveSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: perform(event.modifierFlags.contains(.command) ? .showInFinder : .open)
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(shortcutAction(for: event) ?? .open)
         case kVK_Tab: return completePath()
         case _ where event.isShortcut("k", .command): model.toggleActions()
-        case _ where event.isShortcut("c", [.command, .option]): perform(.copyPath)
-        case _ where event.isShortcut("f", [.command, .shift]): perform(.addFavorite)
-        default: return super.handleKey(event)
+        default:
+            guard let action = shortcutAction(for: event) else { return super.handleKey(event) }
+            perform(action)
         }
         return true
+    }
+
+    /// What the keys do whether or not the menu is open. Nil for Return alone,
+    /// which depends on that.
+    private func shortcutAction(for event: NSEvent) -> SearchAction? {
+        switch Int(event.keyCode) {
+        case kVK_Return, kVK_ANSI_KeypadEnter: event.modifierFlags.contains(.command) ? .showInFinder : nil
+        case _ where event.isShortcut("c", [.command, .option]): .copyPath
+        case _ where event.isShortcut("f", [.command, .shift]): .addFavorite
+        default: nil
+        }
     }
 
     private func completePath() -> Bool {
@@ -50,10 +61,10 @@ final class SearchPanel: FloatingPanel {
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveActionSelection(by: 1)
         case kVK_UpArrow: model.moveActionSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: perform(model.actions[selectedAction])
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(shortcutAction(for: event) ?? model.actions[selectedAction])
         case kVK_Escape: model.toggleActions()
         case _ where event.isShortcut("k", .command): model.toggleActions()
-        default: break
+        default: if let action = shortcutAction(for: event) { perform(action) }
         }
     }
 

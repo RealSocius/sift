@@ -153,13 +153,19 @@ impl SiftEngine {
         self.lock().set_commands(commands.collect());
     }
 
+    /// Replaces the extensions of folders that count as files, such as `numbers`.
+    pub fn set_packages(&self, extensions: Vec<String>) {
+        self.lock().set_packages(extensions.into_iter().collect());
+    }
+
     /// Paths, or the ids of commands, in the order they were added.
     pub fn favorites(&self) -> Vec<String> {
         self.lock().favorites().to_vec()
     }
 
     /// Adds a path or the id of a command, or removes it if it is a favorite
-    /// already. Returns false if there is no room for more.
+    /// already. If there is no room, it takes the place of one that no longer
+    /// exists. Returns false if all still do.
     pub fn toggle_favorite(&self, id: String) -> Result<bool, SiftError> {
         Ok(self.lock().toggle_favorite(&id)?)
     }
