@@ -41,6 +41,7 @@ class FloatingPanel: NSPanel {
     func show() {
         moveToActiveScreen()
         makeKeyAndOrderFront(nil)
+        focusTextField()
     }
 
     func hide() {
@@ -55,7 +56,10 @@ class FloatingPanel: NSPanel {
 
     /// Handles navigation before the text field sees it.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, !isComposingText, handleKey(event) { return }
+        if event.type == .keyDown {
+            if !isComposingText, handleKey(event) { return }
+            focusTextField()
+        }
         super.sendEvent(event)
     }
 
@@ -72,6 +76,16 @@ class FloatingPanel: NSPanel {
         setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height), display: true)
     }
 
+    /// SwiftUI sometimes leaves the keyboard nowhere, such as after a click on
+    /// a row, and typing would do nothing.
+    private func focusTextField() {
+        guard firstResponder === self || firstResponder === contentView,
+              let field = contentView?.firstTextField else { return }
+        makeFirstResponder(field)
+        // Otherwise the next letter would replace what is there.
+        field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
+    }
+
     /// While an input method is composing, keys belong to it.
     private var isComposingText: Bool {
         (firstResponder as? NSTextView)?.hasMarkedText() ?? false
@@ -83,6 +97,13 @@ class FloatingPanel: NSPanel {
         let area = screen.visibleFrame
         let top = area.maxY - area.height * 0.2
         setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: top - frame.height))
+    }
+}
+
+private extension NSView {
+    var firstTextField: NSTextField? {
+        if let field = self as? NSTextField, field.isEditable { return field }
+        return subviews.lazy.compactMap(\.firstTextField).first
     }
 }
 
