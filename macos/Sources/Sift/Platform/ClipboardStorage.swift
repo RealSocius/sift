@@ -25,13 +25,10 @@ enum ClipboardStorage {
         }
     }
 
-    /// Backups would keep what the user copied long after Sift deletes it.
+    /// Keeping the history matters more than keeping it out of backups.
     private static func excludeFromBackups(_ file: URL) {
-        var file = file
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
         do {
-            try file.setResourceValues(values)
+            try ApplicationSupport.excludeFromBackups(file)
         } catch {
             logger.error("Could not exclude the clipboard history from backups: \(error.localizedDescription)")
         }

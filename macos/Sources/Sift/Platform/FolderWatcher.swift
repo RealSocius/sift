@@ -38,10 +38,13 @@ final class FolderWatcher {
             { _, info, count, paths, flags, _ in
                 guard let info else { return }
                 let names = paths.assumingMemoryBound(to: UnsafePointer<CChar>.self)
-                let changed = (0..<count).map { String(cString: names[$0]) }
+                let handler = Unmanaged<Handler>.fromOpaque(info).takeUnretainedValue()
                 // Set when macOS lost track of the details.
-                let isDeep = (0..<count).contains { flags[$0] & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 }
-                Unmanaged<Handler>.fromOpaque(info).takeUnretainedValue().onChange(changed, isDeep)
+                let isDeep = { (index: Int) in flags[index] & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 }
+                for (indices, isDeep) in [((0..<count).filter(isDeep), true), ((0..<count).filter { !isDeep($0) }, false)]
+                where !indices.isEmpty {
+                    handler.onChange(indices.map { String(cString: names[$0]) }, isDeep)
+                }
             },
             &context, folders as CFArray, FSEventStreamEventId(kFSEventStreamEventIdSinceNow),
             Self.latency,

@@ -7,6 +7,7 @@ struct PanelSearchField: View {
     var symbol = "magnifyingglass"
     let prompt: String
     @Binding var text: String
+    var isSearching = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -19,6 +20,15 @@ struct PanelSearchField: View {
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .focused($isFocused)
+            if isSearching {
+                ProgressView()
+                    .controlSize(.small)
+                    // Most searches are done before it would show.
+                    .transition(.asymmetric(
+                        insertion: .opacity.animation(.easeIn(duration: 0.1).delay(0.15)), removal: .identity
+                    ))
+                    .accessibilityLabel("Searching")
+            }
         }
         .font(.system(size: 17))
         .padding(.horizontal, 18)

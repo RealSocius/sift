@@ -1,8 +1,10 @@
-//! An index of file and folder names, kept in memory.
+//! An index of file and folder names, searched in memory.
 //!
 //! Folders form a tree. Each holds the names of its files in one string, so a
 //! search runs over a few megabytes of text without following pointers to
 //! every file.
+
+mod storage;
 
 use std::{
     cmp::Ordering,
@@ -10,13 +12,14 @@ use std::{
     fs, io,
     path::Path,
     sync::{PoisonError, RwLock},
+    thread,
 };
 
 use memchr::{memchr, memmem, memrchr};
 
 use crate::{
     engine::Item,
-    matching::{file_score, fold},
+    matching::{FileGuess, file_score, fold},
 };
 
 /// Can't occur in a file name.
@@ -92,6 +95,13 @@ struct Match<'a> {
     folder: usize,
 }
 
+/// Matches from a part of the index.
+#[derive(Default)]
+struct Found<'a> {
+    folders: Vec<Match<'a>>,
+    files: Vec<Match<'a>>,
+}
+
 struct Visited<'a> {
     folder: &'a Folder,
     parent: Option<usize>,
@@ -115,16 +125,35 @@ impl FileIndex {
         }
     }
 
+    /// Fills the index from a file made by `save`. What changed since then is
+    /// missing until `scan`.
+    pub fn load(&self, path: &Path) -> io::Result<()> {
+        let folders = storage::load(&self.read(), &self.rules, path)?;
+        for (root, folder) in self.write().iter_mut().zip(folders) {
+            root.folder = folder;
+        }
+        Ok(())
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        storage::save(&self.read(), &self.rules, path)
+    }
+
     /// Reads folders again in which something changed. With `is_deep`, also
     /// everything below them.
     pub fn update(&self, paths: &[String], is_deep: bool) {
+        let mut scanned: Vec<&str> = Vec::new();
         for path in paths.iter().map(|path| path.trim_end_matches(SEPARATOR)).collect::<BTreeSet<_>>() {
+            if scanned.iter().any(|folder| below(path, folder).is_some()) {
+                continue;
+            }
             let known: Option<HashSet<(String, bool)>> = self.with_folder(path, |folder| {
                 (!folder.is_closed).then(|| folder.folders.iter().map(Folder::key).collect())
             }).flatten();
             // Unknown folders are left out, or new: then their parent changed too.
             let Some(known) = known else { continue };
             if is_deep {
+                scanned.push(path);
                 let name = path.rsplit(SEPARATOR).next().unwrap_or_default();
                 let scanned = Folder::scan(path, name, &self.rules);
                 self.change_folder(path, |folder| {
@@ -152,36 +181,32 @@ impl FileIndex {
         }
     }
 
+    /// The best matches for `input`, best first, and those of `opened` that are
+    /// in the index: they may match too weakly to be among the best, but usage
+    /// can lift them.
+    pub fn candidates(&self, input: &str, opened: &[String]) -> Vec<Item> {
+        /// Leaves room for usage to reorder them.
+        const LIMIT: usize = 60;
+        let mut found = self.search(input, LIMIT);
+        let mut seen: HashSet<String> = found.iter().map(|item| item.path.clone()).collect();
+        found.extend(opened.iter().filter_map(|path| self.get(path)).filter(|item| seen.insert(item.path.clone())));
+        found
+    }
+
     /// The best matches for `input`: up to `limit` folders and as many files.
-    pub fn search(&self, input: &str, limit: usize) -> Vec<Item> {
+    /// Guesses only if no name contains what was typed.
+    fn search(&self, input: &str, limit: usize) -> Vec<Item> {
         let query = fold(input.trim());
         if query.chars().count() < 2 || query.contains(SEPARATOR) {
             return Vec::new();
         }
-        let finder = memmem::Finder::new(query.as_bytes());
         let roots = self.read();
-        let mut visited: Vec<Visited> = Vec::new();
-        let mut folders: Vec<Match> = Vec::new();
-        let mut files: Vec<Match> = Vec::new();
-        for root in roots.iter() {
-            let mut next = vec![(&root.folder, None)];
-            while let Some((folder, parent)) = next.pop() {
-                let index = visited.len();
-                visited.push(Visited { folder, parent, root: &root.path });
-                if finder.find(folder.folded.as_bytes()).is_some() {
-                    if let Some(score) = file_score(&query, &folder.folded) {
-                        keep(&mut folders, Match { score, folded: &folder.folded, file: None, folder: index });
-                    }
-                }
-                folder.files.find(&finder, |file, folded| {
-                    if let Some(score) = file_score(&query, folded) {
-                        keep(&mut files, Match { score, folded, file: Some(file), folder: index });
-                    }
-                });
-                next.extend(folder.folders.iter().map(|child| (child, Some(index))));
-            }
+        let visited = visit(&roots);
+        let mut found = in_parallel(&visited, |part, first| literal_matches(&query, part, first));
+        if found.is_empty() {
+            found = in_parallel(&visited, |part, first| guesses(&query, part, first));
         }
-        [folders, files]
+        [found.folders, found.files]
             .into_iter()
             .flat_map(|matches| best(matches, limit))
             .map(|found| {
@@ -313,7 +338,10 @@ impl Folder {
 
 impl Names {
     fn new(names: &[String]) -> Self {
-        let original = names.join("/");
+        Self::joined(names.join("/"))
+    }
+
+    fn joined(original: String) -> Self {
         let folded = fold(&original);
         let folded = (folded != original).then(|| folded.into());
         Self { original: original.into(), folded }
@@ -327,9 +355,13 @@ impl Names {
         self.original.split(SEPARATOR).nth(index).unwrap_or_default()
     }
 
+    fn folded(&self) -> &str {
+        self.folded.as_deref().unwrap_or(&self.original)
+    }
+
     /// Calls `action` with the position and folded form of each match.
     fn find<'a>(&'a self, finder: &memmem::Finder, mut action: impl FnMut(usize, &'a str)) {
-        let text: &'a str = self.folded.as_deref().unwrap_or(&self.original);
+        let text = self.folded();
         let bytes = text.as_bytes();
         let (mut from, mut index) = (0, 0);
         while let Some(hit) = finder.find(&bytes[from..]) {
@@ -345,6 +377,90 @@ impl Names {
             index += 1;
         }
     }
+}
+
+impl Found<'_> {
+    fn is_empty(&self) -> bool {
+        self.folders.is_empty() && self.files.is_empty()
+    }
+}
+
+/// All folders, each after its parent.
+fn visit(roots: &[Root]) -> Vec<Visited<'_>> {
+    let mut visited = Vec::new();
+    for root in roots {
+        let mut next = vec![(&root.folder, None)];
+        while let Some((folder, parent)) = next.pop() {
+            let index = visited.len();
+            visited.push(Visited { folder, parent, root: &root.path });
+            next.extend(folder.folders.iter().map(|child| (child, Some(index))));
+        }
+    }
+    visited
+}
+
+/// Splits the folders among threads. `search` gets a part of them and the
+/// index of the first.
+fn in_parallel<'a>(
+    visited: &[Visited<'a>], search: impl Fn(&[Visited<'a>], usize) -> Found<'a> + Sync,
+) -> Found<'a> {
+    /// More only fight over memory.
+    const MAX_THREADS: usize = 8;
+    /// Starting a thread costs more than searching fewer.
+    const MIN_FOLDERS: usize = 2000;
+    let threads = thread::available_parallelism().map_or(1, |count| count.get().min(MAX_THREADS));
+    let size = visited.len().div_ceil(threads).max(MIN_FOLDERS);
+    let search = &search;
+    thread::scope(|scope| {
+        let parts: Vec<_> = visited
+            .chunks(size)
+            .enumerate()
+            .map(|(part, folders)| scope.spawn(move || search(folders, part * size)))
+            .collect();
+        let mut all = Found::default();
+        for part in parts {
+            let found = part.join().expect("searching never panics");
+            all.folders.extend(found.folders);
+            all.files.extend(found.files);
+        }
+        all
+    })
+}
+
+/// Names that contain what was typed.
+fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
+    // Every match contains the longest word, and few other names do.
+    let longest = query.split_whitespace().max_by_key(|word| word.len()).unwrap_or_default();
+    let finder = memmem::Finder::new(longest);
+    let mut found = Found::default();
+    for (index, Visited { folder, .. }) in (first..).zip(visited) {
+        if let Some(score) = file_score(query, &folder.folded) {
+            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
+        }
+        folder.files.find(&finder, |file, folded| {
+            if let Some(score) = file_score(query, folded) {
+                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+            }
+        });
+    }
+    found
+}
+
+/// Names that resemble what was typed.
+fn guesses<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
+    let mut found = Found::default();
+    let Some(mut guess) = FileGuess::new(query) else { return found };
+    for (index, Visited { folder, .. }) in (first..).zip(visited) {
+        if let Some(score) = guess.score(&folder.folded) {
+            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
+        }
+        for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
+            if let Some(score) = guess.score(folded) {
+                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+            }
+        }
+    }
+    found
 }
 
 fn list(path: &str, rules: &IndexRules) -> io::Result<Listing> {
@@ -548,6 +664,38 @@ pub(crate) mod tests {
         index.update(&[disk.0.clone()], true);
         assert_eq!(found(&disk, &index, "five"), ["a/new/deep/er/five.txt"]);
         assert_eq!(index.len(), disk.index().len());
+    }
+
+    #[test]
+    fn guesses_if_nothing_matches() {
+        let disk = Disk::new("guesses", &["a/package.json", "json for a package.txt", "README.md"]);
+        let index = disk.index();
+        assert_eq!(found(&disk, &index, "json package"), ["a/package.json", "json for a package.txt"]);
+        assert_eq!(found(&disk, &index, "raedme"), ["README.md"]);
+        assert_eq!(found(&disk, &index, "pkgjsn"), ["a/package.json"]);
+        assert_eq!(found(&disk, &index, "pakcage json"), ["a/package.json"]);
+        assert!(found(&disk, &index, "rdm").is_empty());
+    }
+
+    #[test]
+    fn remembers_what_it_read() {
+        let disk = Disk::new("saved", &["a/Müller.txt", "a/b/two.txt", "p/package.json", "p/build/x"]);
+        let index = disk.index();
+        let file = std::env::temp_dir().join(format!("sift-saved-{}.index", std::process::id()));
+        index.save(&file).unwrap();
+        index.save(&file).unwrap();
+        let empty = |rules: IndexRules| FileIndex::new(vec![disk.0.clone()], rules);
+        let loaded = empty(index.rules.clone());
+        loaded.load(&file).unwrap();
+        assert_eq!(loaded.len(), index.len());
+        for query in ["muller", "two", "build", "x"] {
+            assert_eq!(found(&disk, &loaded, query), found(&disk, &index, query), "{query}");
+        }
+        assert!(empty(IndexRules::default()).load(&file).is_err());
+        let bytes = fs::read(&file).unwrap();
+        fs::write(&file, &bytes[..bytes.len() - 1]).unwrap();
+        assert!(empty(index.rules.clone()).load(&file).is_err());
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]

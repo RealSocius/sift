@@ -12,9 +12,14 @@ const PREFIX: f64 = 900.0;
 const WORD_PREFIX: f64 = 800.0;
 /// Files only.
 const SUBSTRING: f64 = 550.0;
+/// Files only: every word is in the name, but not as typed.
+const WORDS: f64 = 500.0;
 const FUZZY_BASE: f64 = 300.0;
 const FUZZY_RANGE: f64 = 400.0;
 const TYPO: f64 = 250.0;
+/// A typo is the better guess for a file: long names contain most letters.
+const FILE_TYPO: f64 = 240.0;
+const FILE_FUZZY: f64 = 110.0;
 
 /// Whether an app is more than a guess: the query stands in its name as typed,
 /// or usage lifts a fuzzy or typo match just as high.
@@ -37,7 +42,6 @@ const MIN_FUZZY_RATIO: f64 = 0.5;
 /// A query prepared once and matched against many names.
 pub struct Query {
     text: String,
-    folded: String,
     chars: Vec<char>,
     perfect: f64,
     matcher: Matcher,
@@ -52,7 +56,7 @@ impl Query {
             .fuzzy_match(Utf32Str::Unicode(&chars), Utf32Str::Unicode(&chars))
             .map_or(1.0, f64::from)
             .max(1.0);
-        Self { folded: fold(&text), text, chars, perfect, matcher }
+        Self { text, chars, perfect, matcher }
     }
 
     /// Scores an app name. Higher is better; `None` means no match.
@@ -66,12 +70,9 @@ impl Query {
         }
         let name_chars: Vec<char> = lower.chars().collect();
         let starts = word_starts(&name_chars);
-        self.fuzzy(name).or_else(|| self.typo(&name_chars, &starts))
-    }
-
-    /// Scores a file name, ignoring accents.
-    pub fn score_file(&self, name: &str) -> Option<f64> {
-        file_score(&self.folded, &fold(name))
+        self.fuzzy(name)
+            .map(|ratio| FUZZY_BASE + FUZZY_RANGE * ratio)
+            .or_else(|| self.typos(&name_chars, &starts).map(|count| TYPO / count as f64))
     }
 
     /// Scores the name of a settings page. Guesses would only get in the way,
@@ -85,7 +86,7 @@ impl Query {
         literal(&self.text, &lower).or_else(|| literal(&self.text, &lower.replace('-', "")))
     }
 
-
+    /// How close to a perfect match it is, up to 1.
     fn fuzzy(&mut self, name: &str) -> Option<f64> {
         // Original case, so "vsc" earns camel-case and word-start bonuses.
         let haystack: Vec<char> = name.chars().collect();
@@ -93,29 +94,89 @@ impl Query {
             .matcher
             .fuzzy_match(Utf32Str::Unicode(&haystack), Utf32Str::Unicode(&self.chars))?;
         let ratio = (f64::from(raw) / self.perfect).min(1.0);
-        (ratio >= MIN_FUZZY_RATIO).then_some(FUZZY_BASE + FUZZY_RANGE * ratio)
+        (ratio >= MIN_FUZZY_RATIO).then_some(ratio)
     }
 
-    fn typo(&self, name: &[char], starts: &[usize]) -> Option<f64> {
-        let allowed = match self.chars.len() {
-            0..=3 => return None,
-            4..=7 => 1,
-            _ => 2,
-        };
+    /// How many typos away the closest word of `name` is, at least 1.
+    fn typos(&self, name: &[char], starts: &[usize]) -> Option<usize> {
+        let allowed = allowed_typos(self.chars.len())?;
         let distance = starts
             .iter()
-            .map(|&s| prefix_distance(&self.chars, &name[s..]))
+            .map(|&start| reachable(&self.chars, &name[start..]))
+            // Each missing letter is a typo. This is much faster to check.
+            .filter(|text| missing(&self.chars, text) <= allowed)
+            .map(|text| prefix_distance(&self.chars, text))
             .min()?;
-        (distance <= allowed).then(|| TYPO / distance.max(1) as f64)
+        (distance <= allowed).then_some(distance.max(1))
     }
 }
 
-/// Scores a file name; both must come from `fold`. Only literal matches count,
-/// because there are too many files for guesses to be useful.
+/// Scores a file name; both must come from `fold`. Only what was typed counts,
+/// though its words may be in any order. For less, see `FileGuess`.
 pub fn file_score(query: &str, name: &str) -> Option<f64> {
-    let score =
-        literal(query, name).or_else(|| (!query.is_empty() && name.contains(query)).then_some(SUBSTRING))?;
+    if query.is_empty() {
+        return None;
+    }
+    let score = literal(query, name)
+        .or_else(|| name.contains(query).then_some(SUBSTRING))
+        .or_else(|| query.split_whitespace().all(|word| name.contains(word)).then_some(WORDS))?;
     Some(score - FILE_PENALTY)
+}
+
+/// Finds file names despite typos and left-out letters. There are so many
+/// files that this is only useful if nothing contains what was typed.
+pub struct FileGuess {
+    query: Query,
+    letters: u64,
+    allowed_typos: u32,
+}
+
+impl FileGuess {
+    /// `None` if `query`, which must come from `fold`, is too short to guess.
+    pub fn new(query: &str) -> Option<Self> {
+        let joined: String = query.split_whitespace().collect();
+        let allowed_typos = allowed_typos(joined.chars().count())? as u32;
+        Some(Self { letters: letters(joined.bytes().map(u32::from)), query: Query::new(&joined), allowed_typos })
+    }
+
+    /// `name` must come from `fold`.
+    pub fn score(&mut self, name: &str) -> Option<f64> {
+        // Rules out most names at a fraction of the cost.
+        if (self.letters & !letters(name.bytes().map(u32::from))).count_ones() > self.allowed_typos {
+            return None;
+        }
+        let name_chars: Vec<char> = name.chars().collect();
+        self.query
+            .typos(&name_chars, &word_starts(&name_chars))
+            .map(|count| FILE_TYPO / count as f64)
+            .or_else(|| self.query.fuzzy(name).map(|ratio| FILE_FUZZY * ratio))
+    }
+}
+
+/// Whether a score from `FileGuess` stands for a typo, not just for letters that
+/// occur somewhere in the name.
+pub fn is_typo(score: f64) -> bool {
+    score > FILE_FUZZY
+}
+
+/// A set of characters. Some share a bit.
+fn letters(characters: impl Iterator<Item = u32>) -> u64 {
+    characters.fold(0, |set, character| set | 1 << (character & 63))
+}
+
+/// At least this many characters of `query` aren't in `text`.
+fn missing(query: &[char], text: &[char]) -> usize {
+    let set = |characters: &[char]| letters(characters.iter().map(|&character| character.into()));
+    (set(query) & !set(text)).count_ones() as usize
+}
+
+/// `None` if a query of this length is too short for typos.
+fn allowed_typos(length: usize) -> Option<usize> {
+    match length {
+        0..=3 => None,
+        4..=7 => Some(1),
+        _ => Some(2),
+    }
 }
 
 /// Lowercase and without accents. Also makes the two ways to store "ü" equal,
@@ -150,11 +211,15 @@ fn word_starts(name: &[char]) -> Vec<usize> {
         .collect()
 }
 
+/// The start of `text`. A prefix longer than this costs more edits than we
+/// ever allow.
+fn reachable<'a>(query: &[char], text: &'a [char]) -> &'a [char] {
+    &text[..text.len().min(query.len() + 2)]
+}
+
 /// Fewest edits (insert, delete, substitute, swap neighbours) that turn
 /// `query` into some prefix of `text`.
 fn prefix_distance(query: &[char], text: &[char]) -> usize {
-    // A prefix longer than this costs more edits than we ever allow.
-    let text = &text[..text.len().min(query.len() + 2)];
     let mut before_last: Vec<usize> = Vec::new();
     let mut last: Vec<usize> = (0..=text.len()).collect();
     for i in 1..=query.len() {
@@ -212,7 +277,7 @@ mod tests {
 
     #[test]
     fn files_match_literally_and_rank_below_apps() {
-        let file = |query: &str, name: &str| Query::new(query).score_file(name);
+        let file = |query: &str, name: &str| file_score(&fold(query), &fold(name));
         let exact = file("main.rs", "main.rs").unwrap();
         let prefix = file("main", "main.rs").unwrap();
         let word = file("main", "the-main.rs").unwrap();

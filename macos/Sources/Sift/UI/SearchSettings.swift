@@ -2,7 +2,7 @@ import SwiftUI
 
 struct SearchSettings: View {
     let model: SettingsModel
-    @AppStorage(FileSource.key) private var fileSource = FileSource.spotlight
+    @AppStorage(FileSource.key) private var fileSource = FileSource.standard
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
     @AppStorage(StartSetting.key) private var showsStart = true
 
@@ -38,13 +38,13 @@ struct SearchSettings: View {
 
     private var fileSourceRow: some View {
         Picker(selection: $fileSource) {
-            Text("Spotlight").tag(FileSource.spotlight)
             Text("Sift").tag(FileSource.sift)
+            Text("Spotlight").tag(FileSource.spotlight)
         } label: {
             Text("File index")
             switch fileSource {
             case .spotlight:
-                Text("Sift’s own index is faster and misses nothing, but uses a little more memory.")
+                Text("Sift’s own index is much faster and forgives typos, but uses more memory.")
             case .sift where model.indexer.index == nil:
                 Text("Reading your files. macOS may ask for access to some folders.")
             case .sift where model.indexer.unreadable.isEmpty:

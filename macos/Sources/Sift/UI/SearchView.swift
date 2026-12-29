@@ -21,11 +21,11 @@ struct SearchView: View {
         VStack(spacing: 0) {
             PanelSearchField(
                 prompt: searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate",
-                text: $model.query
+                text: $model.query, isSearching: model.isSearching
             )
             if !model.isStart || !model.results.isEmpty {
                 if model.results.isEmpty {
-                    Text("No results")
+                    Text(model.isSearching ? "" : "No results")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -70,7 +70,7 @@ struct SearchView: View {
 
     private var footer: some View {
         PanelFooter {
-            Text("Sift")
+            Text(model.isIndexing ? "Reading your files. Until then, searching takes longer." : "Sift")
         } keys: {
             if let selected = model.selectedResult {
                 if let id = selected.id {

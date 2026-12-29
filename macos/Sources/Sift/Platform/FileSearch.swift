@@ -3,38 +3,67 @@ import Foundation
 import SiftBridge
 import os
 
-/// Finds files by name in the home folder through Spotlight's index.
+/// Finds files by name in the background, in Sift's own index and through
+/// Spotlight.
 final class FileSearch {
     private static let minimumLength = 2
     /// Generous, because most matches can be filtered out as clutter.
     private static let maxMatches = 2000
 
-    /// Skips searches for text that is still being typed.
+    /// Skips Spotlight searches for text that is still being typed.
     private static let typingPause: DispatchTimeInterval = .milliseconds(50)
 
+    private let engine: SiftEngine
+    private let indexer: FileIndexer
     /// Concurrent, so a search never waits for an outdated, slower one.
     private let queue = DispatchQueue(label: "dev.sift.Sift.files", qos: .userInitiated, attributes: .concurrent)
     private let latest = OSAllocatedUnfairLock(initialState: 0)
 
-    /// Calls `onResults` on the main thread, first with names that start with
-    /// `text`, then with names that contain it. A newer search or `cancel`
-    /// silences it.
-    func search(_ text: String, onResults: @escaping ([Item]) -> Void) {
+    init(engine: SiftEngine, indexer: FileIndexer) {
+        self.engine = engine
+        self.indexer = indexer
+    }
+
+    /// Calls `onResults` on the main thread, each time with everything found so
+    /// far and whether that is all. A newer search or `cancel` silences it.
+    /// Returns false if `text` is too short to search for.
+    func search(_ text: String, onResults: @escaping ([Item], Bool) -> Void) -> Bool {
         let id = cancel()
         let text = text.trimmingCharacters(in: .whitespaces)
-        guard text.count >= Self.minimumLength else { return }
+        guard text.count >= Self.minimumLength else { return false }
+        let report = { [self] (items: [Item], isComplete: Bool) in
+            DispatchQueue.main.async {
+                if self.isLatest(id) { onResults(items, isComplete) }
+            }
+        }
+        guard let index = indexer.index else {
+            searchSpotlight(text, id: id, report: report)
+            return true
+        }
+        let unreadable = indexer.unreadable.map { $0 + "/" }
+        queue.async { [self] in
+            guard isLatest(id) else { return }
+            let indexed = engine.fileCandidates(query: text, index: index)
+            report(indexed, unreadable.isEmpty)
+            guard !unreadable.isEmpty else { return }
+            // Spotlight only covers what the index couldn't read.
+            searchSpotlight(text, id: id) { files, isComplete in
+                report(indexed + files.filter { file in unreadable.contains { file.path.hasPrefix($0) } }, isComplete)
+            }
+        }
+        return true
+    }
 
+    /// First reports names that start with `text`, then also those that contain it.
+    private func searchSpotlight(_ text: String, id: Int, report: @escaping ([Item], Bool) -> Void) {
         queue.asyncAfter(deadline: .now() + Self.typingPause) { [self] in
             var found: [Item] = []
-            for pattern in Self.patterns(for: text) {
+            let conditions = Self.conditions(for: text)
+            for (index, condition) in conditions.enumerated() {
                 guard isLatest(id) else { return }
                 // Frees Spotlight's results right away, not whenever the thread ends.
-                found += autoreleasepool { Self.files(matching: pattern) { self.isLatest(id) } }
-                guard isLatest(id) else { return }
-                let items = Self.unique(found)
-                DispatchQueue.main.async {
-                    if self.isLatest(id) { onResults(items) }
-                }
+                found += autoreleasepool { Self.files(matching: condition) { self.isLatest(id) } }
+                report(Self.unique(found), index == conditions.count - 1)
             }
         }
     }
@@ -44,11 +73,11 @@ final class FileSearch {
         latest.withLock { $0 += 1; return $0 }
     }
 
-    /// The same search, blocking until it is complete.
+    /// The same search with only Spotlight, blocking until it is complete.
     static func searchNow(_ text: String) -> [Item] {
         let text = text.trimmingCharacters(in: .whitespaces)
         guard text.count >= minimumLength else { return [] }
-        return unique(patterns(for: text).flatMap { files(matching: $0) })
+        return unique(conditions(for: text).flatMap { files(matching: $0) })
     }
 
     private func isLatest(_ id: Int) -> Bool {
@@ -56,13 +85,23 @@ final class FileSearch {
     }
 
     /// Prefix first: it is several times faster and gives the best matches.
-    private static func patterns(for text: String) -> [String] {
+    private static func conditions(for text: String) -> [String] {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        return [condition("\(escaped(text))*"), words.map { condition("*\(escaped($0))*") }.joined(separator: " && ")]
+    }
+
+    /// "cd" ignores case and accents.
+    private static func condition(_ pattern: String) -> String {
+        "kMDItemFSName == \"\(pattern)\"cd"
+    }
+
+    private static func escaped(_ text: some StringProtocol) -> String {
         var escaped = ""
         for character in text {
             if "\\\"*?".contains(character) { escaped.append("\\") }
             escaped.append(character)
         }
-        return ["\(escaped)*", "*\(escaped)*"]
+        return escaped
     }
 
     private static func unique(_ items: [Item]) -> [Item] {
@@ -71,9 +110,7 @@ final class FileSearch {
     }
 
     /// Gives up once `isWanted` turns false.
-    private static func files(matching pattern: String, isWanted: () -> Bool = { true }) -> [Item] {
-        // "cd" ignores case and accents.
-        let condition = "kMDItemFSName == \"\(pattern)\"cd"
+    private static func files(matching condition: String, isWanted: () -> Bool = { true }) -> [Item] {
         // Fetching the type with the results is much faster than asking each
         // item. Spotlight doesn't offer paths this way.
         let attributes = [kMDItemContentType] as CFArray

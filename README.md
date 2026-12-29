@@ -19,7 +19,7 @@
 
 ## Highlights
 
-- **Finds apps, files, and folders** as you type, and forgives typos in app names.
+- **Finds apps, files, and folders** as you type, and forgives typos.
 - **Works with paths.** Browse a folder by typing `~/`, copy the path of a result, or show it in Finder.
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
@@ -79,6 +79,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | `safa` or `sfaari` | Safari |
 | `bluetooth` | That page of System Settings |
 | `readme` | Files and folders with that in their name |
+| `json package` or `pkgjsn` | `package.json` |
 | `~/Developer/` or `/tmp/` | What is in that folder |
 | `120 / 4` | 30 |
 | `sqrt(9) + 2^3` | 11 |
@@ -135,7 +136,9 @@ Yes. First turn off Spotlight's shortcut in System Settings → Keyboard → Key
 
 ### Why doesn't Sift find a file?
 
-Sift searches the names of files in your home folder, not their contents, using Spotlight's index. If Spotlight misses files or feels slow, set **File index** to **Sift** in the settings: Sift then keeps its own list of names in memory and follows changes as they happen. Spotlight only fills in while Sift first reads your files, and for folders macOS doesn't let Sift read. Either way it leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. File names need to match without typos.
+Sift searches the names of files in your home folder, not their contents. It keeps its own list of names and follows changes as they happen. Reading your files for the first time can take a minute. Until then Spotlight fills in, which is slower, and it always covers folders macOS doesn't let Sift read. To use only Spotlight, set **File index** to **Spotlight** in the settings.
+
+Sift leaves out hidden files, `~/Library`, `node_modules`, and, inside software projects, folders such as `vendor` and `build`. The words you type can be in any order. Typos and left-out letters work from four letters on, but only if nothing matches exactly.
 
 ### What does Sift store?
 
@@ -145,7 +148,7 @@ If you turn on the clipboard history, Sift also stores the text and images you c
 
 Sift also ignores everything you copy in the apps under **Ignored apps** in the settings. Common password managers are there from the start. Add others you copy secrets in, such as your terminal. Secrets you copy anywhere else, such as in a browser, are stored like any other text.
 
-Sift's own file index, if you turn it on, is never saved to disk. Sift builds it again each time it starts.
+Sift also keeps the names of your files and folders, but not their contents, in `files.index` in the same folder, so that searching is fast right after it starts. Only your user account can read the file, and Time Machine doesn't back it up. Sift deletes it when you turn off file search or set **File index** to **Spotlight**.
 
 ### How do I uninstall it?
 
@@ -163,7 +166,7 @@ Results come in groups: apps, settings, folders, then files. Apps move below the
 
 Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use. Once you pick the same result twice for a search, it leads for that search until your habit changes.
 
-App search should stay under 10 ms, and the first results should appear within 50 ms.
+App search should stay under 10 ms, and the first results should appear within 50 ms. Files are searched in the background, so typing never waits for them.
 
 ## Development
 
@@ -187,12 +190,13 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Settings window and updates
 - [x] Detecting newly installed and removed apps
 - [x] Pages of System Settings
-- [x] Sift's own file index, as an option
+- [x] Sift's own file index
 - [x] Show in Finder
 - [x] Copy path
 - [x] Typed paths like `~/Developer`
 - [x] Clipboard history
 - [x] Favorites and recent items
+- [x] Fuzzy file search
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, snippets, sync, or other platforms.

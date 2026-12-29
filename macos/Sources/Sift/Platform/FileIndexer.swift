@@ -7,9 +7,10 @@ enum FileSource: String, CaseIterable {
     case spotlight, sift
 
     static let key = "fileSource"
+    static let standard = FileSource.sift
 
     static var saved: FileSource {
-        UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .spotlight
+        UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? standard
     }
 }
 
@@ -17,7 +18,8 @@ enum FileSource: String, CaseIterable {
 /// thread; the work happens in the background.
 @Observable
 final class FileIndexer {
-    /// Nil while it is off or still reading the disk. Spotlight steps in then.
+    /// Nil while it is off or reads the disk for the first time. Spotlight steps
+    /// in then.
     private(set) var index: FileIndex?
     private(set) var count = 0
     /// Folders macOS keeps from Sift. Spotlight still knows what is in them.
@@ -32,7 +34,19 @@ final class FileIndexer {
     func refresh() {
         let isWanted = FileSearchSetting.isOn && FileSource.saved == .sift
         if isWanted, watchers.isEmpty { start() }
-        if !isWanted, !watchers.isEmpty { stop() }
+        if !isWanted {
+            if !watchers.isEmpty { stop() }
+            // Also without a running index: Sift may have quit before it could.
+            IndexStorage.remove()
+        }
+    }
+
+    /// Whether it reads the disk for the first time.
+    var isReading: Bool { index == nil && !watchers.isEmpty }
+
+    /// Keeps the changes since the last scan.
+    func save() {
+        if let index { IndexStorage.save(index) }
     }
 
     /// Builds an index and waits for it.
@@ -71,15 +85,19 @@ final class FileIndexer {
             }
         }
         queue.async { [weak self] in
+            if IndexStorage.load(into: index) { self?.publish(index, generation) }
+            // Finds what changed while Sift wasn't running.
             let duration = ContinuousClock().measure { index.scan() }
             logger.info("Indexed files in \(String(describing: duration), privacy: .public)")
             self?.publish(index, generation)
+            IndexStorage.save(index)
         }
     }
 
     private func stop() {
         generation += 1
         watchers = []
+        queue.async { IndexStorage.remove() }  // After a scan that is still running.
         index = nil
         count = 0
         unreadable = []
