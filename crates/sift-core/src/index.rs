@@ -4,6 +4,8 @@
 //! search runs over a few megabytes of text without following pointers to
 //! every file.
 
+mod storage;
+
 use std::{
     cmp::Ordering,
     collections::{BTreeSet, HashMap, HashSet},
@@ -121,6 +123,20 @@ impl FileIndex {
             let old = std::mem::replace(&mut self.write()[i].folder, folder);
             drop(old);  // Outside the lock, because it takes a while.
         }
+    }
+
+    /// Fills the index from a file made by `save`. What changed since then is
+    /// missing until `scan`.
+    pub fn load(&self, path: &Path) -> io::Result<()> {
+        let folders = storage::load(&self.read(), &self.rules, path)?;
+        for (root, folder) in self.write().iter_mut().zip(folders) {
+            root.folder = folder;
+        }
+        Ok(())
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        storage::save(&self.read(), &self.rules, path)
     }
 
     /// Reads folders again in which something changed. With `is_deep`, also
@@ -317,7 +333,10 @@ impl Folder {
 
 impl Names {
     fn new(names: &[String]) -> Self {
-        let original = names.join("/");
+        Self::joined(names.join("/"))
+    }
+
+    fn joined(original: String) -> Self {
         let folded = fold(&original);
         let folded = (folded != original).then(|| folded.into());
         Self { original: original.into(), folded }
@@ -651,6 +670,27 @@ pub(crate) mod tests {
         assert_eq!(found(&disk, &index, "pkgjsn"), ["a/package.json"]);
         assert_eq!(found(&disk, &index, "pakcage json"), ["a/package.json"]);
         assert!(found(&disk, &index, "rdm").is_empty());
+    }
+
+    #[test]
+    fn remembers_what_it_read() {
+        let disk = Disk::new("saved", &["a/Müller.txt", "a/b/two.txt", "p/package.json", "p/build/x"]);
+        let index = disk.index();
+        let file = std::env::temp_dir().join(format!("sift-saved-{}.index", std::process::id()));
+        index.save(&file).unwrap();
+        index.save(&file).unwrap();
+        let empty = |rules: IndexRules| FileIndex::new(vec![disk.0.clone()], rules);
+        let loaded = empty(index.rules.clone());
+        loaded.load(&file).unwrap();
+        assert_eq!(loaded.len(), index.len());
+        for query in ["muller", "two", "build", "x"] {
+            assert_eq!(found(&disk, &loaded, query), found(&disk, &index, query), "{query}");
+        }
+        assert!(empty(IndexRules::default()).load(&file).is_err());
+        let bytes = fs::read(&file).unwrap();
+        fs::write(&file, &bytes[..bytes.len() - 1]).unwrap();
+        assert!(empty(index.rules.clone()).load(&file).is_err());
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]

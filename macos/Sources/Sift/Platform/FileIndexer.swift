@@ -7,9 +7,10 @@ enum FileSource: String, CaseIterable {
     case spotlight, sift
 
     static let key = "fileSource"
+    static let standard = FileSource.sift
 
     static var saved: FileSource {
-        UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? .spotlight
+        UserDefaults.standard.string(forKey: key).flatMap(Self.init) ?? standard
     }
 }
 
@@ -38,6 +39,11 @@ final class FileIndexer {
 
     /// Whether it reads the disk for the first time.
     var isReading: Bool { index == nil && !watchers.isEmpty }
+
+    /// Keeps the changes since the last scan.
+    func save() {
+        if let index { IndexStorage.save(index) }
+    }
 
     /// Builds an index and waits for it.
     static func makeIndex() -> FileIndex {
@@ -75,15 +81,19 @@ final class FileIndexer {
             }
         }
         queue.async { [weak self] in
+            if IndexStorage.load(into: index) { self?.publish(index, generation) }
+            // Finds what changed while Sift wasn't running.
             let duration = ContinuousClock().measure { index.scan() }
             logger.info("Indexed files in \(String(describing: duration), privacy: .public)")
             self?.publish(index, generation)
+            IndexStorage.save(index)
         }
     }
 
     private func stop() {
         generation += 1
         watchers = []
+        queue.async { IndexStorage.remove() }  // After a scan that is still running.
         index = nil
         count = 0
         unreadable = []

@@ -52,11 +52,19 @@ pub struct Start {
 pub enum SiftError {
     #[error("history: {reason}")]
     History { reason: String },
+    #[error("index: {reason}")]
+    Index { reason: String },
 }
 
 impl From<sift_core::HistoryError> for SiftError {
     fn from(error: sift_core::HistoryError) -> Self {
         Self::History { reason: error.to_string() }
+    }
+}
+
+impl From<std::io::Error> for SiftError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Index { reason: error.to_string() }
     }
 }
 
@@ -95,6 +103,16 @@ impl FileIndex {
     /// Reads all names from the disk, which takes seconds.
     pub fn scan(&self) {
         self.index.scan();
+    }
+
+    /// Fills the index from a file made by `save`, which takes a moment. What
+    /// changed since then is missing until `scan`.
+    pub fn load(&self, path: String) -> Result<(), SiftError> {
+        Ok(self.index.load(Path::new(&path))?)
+    }
+
+    pub fn save(&self, path: String) -> Result<(), SiftError> {
+        Ok(self.index.save(Path::new(&path))?)
     }
 
     /// Reads changed folders again; with `is_deep`, also all below them.

@@ -52,6 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scanQueue.async { [engine] in engine.setSettings(pages: SettingsPages.all()) }
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        indexer.save()
+    }
+
     /// Opening Sift again while it runs shows the panel.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         searchPanel.show()

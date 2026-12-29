@@ -15,25 +15,13 @@ enum ClipboardStorage {
             let file = try file()
             let history = try ClipboardHistory.withFile(path: file.path)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            excludeFromBackups(file)
+            try ApplicationSupport.excludeFromBackups(file)
             try history.removeOld()
             return history
         } catch {
             logger.error("Clipboard history can’t be saved: \(error.localizedDescription)")
             // Without a file, only running out of memory could make this fail.
             return try! ClipboardHistory.temporary()
-        }
-    }
-
-    /// Backups would keep what the user copied long after Sift deletes it.
-    private static func excludeFromBackups(_ file: URL) {
-        var file = file
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        do {
-            try file.setResourceValues(values)
-        } catch {
-            logger.error("Could not exclude the clipboard history from backups: \(error.localizedDescription)")
         }
     }
 
