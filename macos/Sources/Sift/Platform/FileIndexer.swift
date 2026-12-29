@@ -34,7 +34,11 @@ final class FileIndexer {
     func refresh() {
         let isWanted = FileSearchSetting.isOn && FileSource.saved == .sift
         if isWanted, watchers.isEmpty { start() }
-        if !isWanted, !watchers.isEmpty { stop() }
+        if !isWanted {
+            if !watchers.isEmpty { stop() }
+            // Also without a running index: Sift may have quit before it could.
+            IndexStorage.remove()
+        }
     }
 
     /// Whether it reads the disk for the first time.

@@ -153,6 +153,12 @@ impl FileGuess {
     }
 }
 
+/// Whether a score from `FileGuess` stands for a typo, not just for letters that
+/// occur somewhere in the name.
+pub fn is_typo(score: f64) -> bool {
+    score > FILE_FUZZY
+}
+
 /// A set of characters. Some share a bit.
 fn letters(characters: impl Iterator<Item = u32>) -> u64 {
     characters.fold(0, |set, character| set | 1 << (character & 63))

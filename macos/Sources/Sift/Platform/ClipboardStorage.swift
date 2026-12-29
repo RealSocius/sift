@@ -15,13 +15,22 @@ enum ClipboardStorage {
             let file = try file()
             let history = try ClipboardHistory.withFile(path: file.path)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-            try ApplicationSupport.excludeFromBackups(file)
+            excludeFromBackups(file)
             try history.removeOld()
             return history
         } catch {
             logger.error("Clipboard history can’t be saved: \(error.localizedDescription)")
             // Without a file, only running out of memory could make this fail.
             return try! ClipboardHistory.temporary()
+        }
+    }
+
+    /// Keeping the history matters more than keeping it out of backups.
+    private static func excludeFromBackups(_ file: URL) {
+        do {
+            try ApplicationSupport.excludeFromBackups(file)
+        } catch {
+            logger.error("Could not exclude the clipboard history from backups: \(error.localizedDescription)")
         }
     }
 

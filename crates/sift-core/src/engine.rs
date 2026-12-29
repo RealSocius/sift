@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -212,16 +212,22 @@ impl Engine {
             })
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
-        let found = self.score_files(files, now, |name| file_score(&typed, name));
+        let mut files_lead = false;
+        let mut found = score_files(files, |name| file_score(&typed, name));
         // Guesses only help if nothing else fits.
         let is_sure = calculation.is_some()
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
-        let found = match FileGuess::new(&typed) {
-            Some(mut guess) if found.is_empty() && !is_sure => self.score_files(files, now, |name| guess.score(name)),
-            _ => found,
-        };
+        if let Some(mut guess) = FileGuess::new(&typed).filter(|_| found.is_empty() && !is_sure) {
+            found = score_files(files, |name| guess.score(name));
+            // Otherwise vaguely similar folders would stand above the file that was meant.
+            let has_typo = |is_folder| found.iter().any(|(score, file)| file.is_folder == is_folder && is_typo(*score));
+            files_lead = has_typo(false) && !has_typo(true);
+        }
+        for (score, file) in &mut found {
+            *score += self.history.boost(&file.path, now);
+        }
         let (mut folders, mut documents): (Vec<_>, Vec<_>) = found.into_iter().partition(|(_, file)| file.is_folder);
         for group in [&mut apps, &mut folders, &mut documents] {
             sort(group);
@@ -265,11 +271,12 @@ impl Engine {
         let commands =
             commands.into_iter().map(|(_, command)| SearchResult::Command { command: command.clone() });
         let settings = settings.into_iter().map(|(_, page)| SearchResult::Setting { page: page.clone() });
-        let others = folders
-            .into_iter()
-            .take(folder_count)
-            .map(|(_, folder)| SearchResult::Folder { folder: folder.clone() })
-            .chain(documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() }));
+        let folders =
+            folders.into_iter().take(folder_count).map(|(_, folder)| SearchResult::Folder { folder: folder.clone() });
+        let documents =
+            documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() });
+        let others: Vec<SearchResult> =
+            if files_lead { documents.chain(folders).collect() } else { folders.chain(documents).collect() };
         let mut results: Vec<SearchResult> = if !apps_lead {
             commands.chain(settings).chain(others).chain(apps).collect()
         } else if settings_lead {
@@ -282,16 +289,11 @@ impl Engine {
         }
         calculation.into_iter().chain(results).collect()
     }
+}
 
-    /// `score` gets names prepared for matching.
-    fn score_files<'a>(
-        &self, files: &'a [Item], now: i64, mut score: impl FnMut(&str) -> Option<f64>,
-    ) -> Vec<(f64, &'a Item)> {
-        files
-            .iter()
-            .filter_map(|file| Some((score(&fold(&file.name))? + self.history.boost(&file.path, now), file)))
-            .collect()
-    }
+/// `score` gets names prepared for matching.
+fn score_files(files: &[Item], mut score: impl FnMut(&str) -> Option<f64>) -> Vec<(f64, &Item)> {
+    files.iter().filter_map(|file| Some((score(&fold(&file.name))?, file))).collect()
 }
 
 /// Moves the item that `is_pinned` accepts to the front. Returns whether there
@@ -623,6 +625,22 @@ mod tests {
         // Removing one never costs another.
         assert!(engine.toggle_favorite(&disk.path("1")).unwrap());
         assert_eq!(engine.favorites().len(), 8);
+    }
+
+    #[test]
+    fn typos_lead_vague_matches() {
+        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder };
+        let files = [item("retry-failed-messenger-messages", true), item("README.md", false)];
+        let mut engine = Engine::default();
+        let paths = |engine: &Engine, files: &[Item]| -> Vec<String> {
+            engine.search("raedme", files, 9, 0).iter().map(|result| result.path().unwrap().to_owned()).collect()
+        };
+        assert_eq!(paths(&engine, &files), ["/README.md", "/retry-failed-messenger-messages"]);
+        // Unless the user keeps picking the vague one.
+        for _ in 0..2 {
+            engine.record_use("/retry-failed-messenger-messages", "raedme", 0).unwrap();
+        }
+        assert_eq!(paths(&engine, &files), ["/retry-failed-messenger-messages", "/README.md"]);
     }
 
     #[test]
