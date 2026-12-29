@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 final class SettingsWindow: NSWindow, NSWindowDelegate {
     private let model: SettingsModel
@@ -7,10 +6,12 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
     init(model: SettingsModel) {
         self.model = model
         super.init(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        title = "Sift Settings"
         isReleasedWhenClosed = false
         collectionBehavior = [.moveToActiveSpace]
-        contentViewController = NSHostingController(rootView: SettingsView(model: model))
+        toolbarStyle = .preference
+        contentViewController = SettingsTabs(model: model)
+        setContentSize(SettingsTabs.size)
+        title = "Sift Settings"
         delegate = self
     }
 
@@ -20,6 +21,11 @@ final class SettingsWindow: NSWindow, NSWindowDelegate {
         // Sift has no Dock icon, so it is rarely the active app already.
         NSApp.activate(ignoringOtherApps: true)
         makeKeyAndOrderFront(nil)
+    }
+
+    /// Escape.
+    override func cancelOperation(_ sender: Any?) {
+        performClose(sender)
     }
 
     /// The user may be coming back from System Settings.

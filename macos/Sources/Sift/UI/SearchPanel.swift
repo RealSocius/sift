@@ -3,15 +3,13 @@ import Carbon.HIToolbox
 
 /// The window for searching and opening things.
 final class SearchPanel: FloatingPanel {
-    private static let width: CGFloat = 640
-
     private let model: SearchModel
 
     init(model: SearchModel) {
         self.model = model
-        super.init(width: Self.width, height: SearchView.height(rows: 0, headers: 0))
-        setContent(SearchView(model: model) { [weak self] in self?.activate(inFinder: $0) })
-        model.onResultsChanged = { [weak self] in self?.fitToResults() }
+        super.init()
+        setContent(SearchView(model: model) { [weak self] in self?.perform($0) })
+        model.onLayoutChanged = { [weak self] in self?.fitToContent() }
     }
 
     override func show() {
@@ -22,21 +20,32 @@ final class SearchPanel: FloatingPanel {
     }
 
     override func handleKey(_ event: NSEvent) -> Bool {
+        if let selectedAction = model.selectedAction {
+            handleMenuKey(event, selectedAction: selectedAction)
+            return true
+        }
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveSelection(by: 1)
         case kVK_UpArrow: model.moveSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: activate(inFinder: event.modifierFlags.contains(.command))
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(shortcutAction(for: event) ?? .open)
         case kVK_Tab: return completePath()
-        case _ where isCopyPath(event): if model.copySelectionPath() { hide() }
-        default: return super.handleKey(event)
+        case _ where event.isShortcut("k", .command): model.toggleActions()
+        default:
+            guard let action = shortcutAction(for: event) else { return super.handleKey(event) }
+            perform(action)
         }
         return true
     }
 
-    /// Finder's shortcut for the same.
-    private func isCopyPath(_ event: NSEvent) -> Bool {
-        event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option]
-            && event.charactersIgnoringModifiers?.lowercased() == "c"
+    /// What the keys do whether or not the menu is open. Nil for Return alone,
+    /// which depends on that.
+    private func shortcutAction(for event: NSEvent) -> SearchAction? {
+        switch Int(event.keyCode) {
+        case kVK_Return, kVK_ANSI_KeypadEnter: event.modifierFlags.contains(.command) ? .showInFinder : nil
+        case _ where event.isShortcut("c", [.command, .option]): .copyPath
+        case _ where event.isShortcut("f", [.command, .shift]): .addFavorite
+        default: nil
+        }
     }
 
     private func completePath() -> Bool {
@@ -48,11 +57,28 @@ final class SearchPanel: FloatingPanel {
         return true
     }
 
-    private func activate(inFinder: Bool) {
-        if inFinder ? model.revealSelection() : model.activateSelection() { hide() }
+    private func handleMenuKey(_ event: NSEvent, selectedAction: Int) {
+        switch Int(event.keyCode) {
+        case kVK_DownArrow: model.moveActionSelection(by: 1)
+        case kVK_UpArrow: model.moveActionSelection(by: -1)
+        case kVK_Return, kVK_ANSI_KeypadEnter: perform(shortcutAction(for: event) ?? model.actions[selectedAction])
+        case kVK_Escape: model.toggleActions()
+        case _ where event.isShortcut("k", .command): model.toggleActions()
+        default: if let action = shortcutAction(for: event) { perform(action) }
+        }
     }
 
-    private func fitToResults() {
-        resize(toHeight: SearchView.height(rows: model.results.count, headers: model.headers.count))
+    private func perform(_ action: SearchAction) {
+        if model.selectedAction != nil { model.toggleActions() }
+        switch action {
+        case .open: if model.activateSelection() { hide() }
+        case .showInFinder: if model.revealSelection() { hide() }
+        case .copyPath: if model.copySelectionPath() { hide() }
+        case .addFavorite, .removeFavorite: if !model.toggleFavorite() { NSSound.beep() }
+        }
+    }
+
+    private func fitToContent() {
+        resize(toHeight: SearchView.height(for: model, atMost: Self.size.height))
     }
 }

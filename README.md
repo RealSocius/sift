@@ -25,6 +25,7 @@
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
+- **Starts with your favorites** and what you opened last, so often you don't type at all.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
@@ -65,6 +66,8 @@ cd sift
 
 This builds Sift, copies it to `/Applications`, and opens it. Without `--install` it only builds `build/Sift.app`.
 
+macOS forgets the permissions you gave Sift with every new build. To keep them, sign with your own certificate: put `SIGN_IDENTITY="<name>"` in front of the command. `security find-identity -v -p codesigning` lists yours.
+
 </details>
 
 ## Usage
@@ -86,13 +89,29 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | <kbd>↩</kbd> | Open the result, or copy a calculation |
 | <kbd>⌘</kbd> <kbd>↩</kbd> | Show the app, file, or folder in Finder |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Copy the path of the app, file, or folder |
+| <kbd>⌘</kbd> <kbd>K</kbd> | Show everything you can do with the result |
+| <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>F</kbd> | Make the result a favorite, or no longer one |
 | <kbd>⇥</kbd> | Complete a path you're typing |
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
+### Favorites and recent items
+
+Before you type, Sift shows your favorites and the last three things you opened with it. You can turn that off in the settings.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
+  <img src="docs/images/start-light.png" width="640" alt="Sift showing two favorites and three recent apps before anything is typed">
+</picture>
+
 ### Clipboard history
 
-Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <kbd>V</kbd> to see what you copied.
+Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <kbd>V</kbd> or search for `clipboard history` to see what you copied.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/clipboard-dark.png">
+  <img src="docs/images/clipboard-light.png" width="640" alt="The clipboard history with a list of entries and a preview of the selected one">
+</picture>
 
 | Press | To |
 |---|---|
@@ -102,11 +121,11 @@ Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <k
 
 If macOS asks whether Sift may read the clipboard, allow it permanently in System Settings → Privacy & Security. Until then Sift can't record what you copy.
 
-To paste, Sift needs Accessibility access, which you can allow in the settings. If pasting stops working after an update, remove Sift from the list in System Settings → Privacy & Security → Accessibility, then allow it again. macOS may treat the update as a different app, because Sift isn't signed with an Apple developer certificate.
+To paste, Sift needs Accessibility access, which you can allow at the bottom of the clipboard history or in the settings. If pasting stops working after an update, remove Sift from the list in System Settings → Privacy & Security → Accessibility, then allow it again. macOS may treat the update as a different app, because Sift isn't signed with an Apple developer certificate.
 
 ### Settings
 
-In the settings you can change the shortcuts, launch Sift at login, turn off file search, and clear your history. They're also in the menu bar, under the magnifying glass.
+In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass.
 
 ## FAQ
 
@@ -120,7 +139,7 @@ Sift searches the names of files in your home folder, not their contents, using 
 
 ### What does Sift store?
 
-What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
+What you open, how often, what you typed to find it, and your favorites, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac. You can clear the history in the settings, which keeps your favorites. Remove those with <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>F</kbd>.
 
 If you turn on the clipboard history, Sift also stores the text and images you copy, in `clipboard.db` in the same folder. The file isn't encrypted. Sift deletes entries after 30 days, even if you turn the history off again, keeps at most 200 images, and leaves out what password managers mark as secret. Time Machine doesn't back the file up.
 
@@ -173,6 +192,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Copy path
 - [x] Typed paths like `~/Developer`
 - [x] Clipboard history
+- [x] Favorites and recent items
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, snippets, sync, or other platforms.

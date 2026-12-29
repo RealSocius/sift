@@ -3,118 +3,166 @@ import SiftBridge
 import SwiftUI
 
 struct SearchView: View {
-    private static let rowHeight: CGFloat = 44
-    private static let headerHeight: CGFloat = 32
     private static let listPadding: CGFloat = 8
 
-    static func height(rows: Int, headers: Int) -> CGFloat {
-        guard rows > 0 else { return PanelSearchField.height }
-        return PanelSearchField.height + CGFloat(rows) * rowHeight + CGFloat(headers) * headerHeight + listPadding * 2
-    }
-
     @Bindable var model: SearchModel
-    /// With whether to show the result in Finder instead of opening it.
-    let onActivate: (Bool) -> Void
+    let onPerform: (SearchAction) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
+
+    /// Small before the user types, then always the same, so that it stays still.
+    static func height(for model: SearchModel, atMost maximum: CGFloat) -> CGFloat {
+        guard model.isStart, model.selectedAction == nil else { return maximum }
+        guard !model.results.isEmpty else { return PanelSearchField.height }
+        let rows = CGFloat(model.results.count) * ResultRow.height + CGFloat(model.headers.count) * GroupHeader.height
+        return min(PanelSearchField.height + rows + listPadding * 2 + PanelLayout.footerHeight, maximum)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             PanelSearchField(
-                symbol: "magnifyingglass",
                 prompt: searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate",
                 text: $model.query
             )
+            if !model.isStart || !model.results.isEmpty {
+                if model.results.isEmpty {
+                    Text("No results")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    list
+                }
+                footer
+            }
+        }
+        .panelBackground()
+        .overlay(alignment: .bottomTrailing) {
+            if let selectedAction = model.selectedAction {
+                ActionMenu(actions: model.actions, selection: selectedAction, onPerform: onPerform)
+            }
+        }
+    }
 
-            if !model.results.isEmpty {
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(model.results.enumerated()), id: \.offset) { index, result in
-                        if let title = model.headers[index] {
-                            GroupHeader(title: title, hasLine: index > 0)
-                                .frame(height: Self.headerHeight)
-                        }
-                        ResultRow(result: result, isSelected: index == model.selection)
-                            .frame(height: Self.rowHeight)
+                        // Together, so that scrolling to a row also shows its title.
+                        VStack(spacing: 0) {
+                            if let title = model.headers[index] { GroupHeader(title: title) }
+                            ResultRow(
+                                result: result, isSelected: index == model.selection,
+                                isFavorite: result.id.map(model.favorites.contains) ?? false
+                            )
                             .onTapGesture {
                                 model.selection = index
-                                onActivate(NSEvent.modifierFlags.contains(.command))
+                                onPerform(NSEvent.modifierFlags.contains(.command) ? .showInFinder : .open)
                             }
+                        }
                     }
                 }
                 .padding(Self.listPadding)
             }
+            .scrollIndicators(.never)
+            .onChange(of: model.selection) { _, selection in proxy.scrollTo(selection) }
         }
-        .panelBackground()
+    }
+
+    private var footer: some View {
+        PanelFooter {
+            Text("Sift")
+        } keys: {
+            if let selected = model.selectedResult {
+                if let id = selected.id {
+                    KeyHint(
+                        action: model.favorites.contains(id) ? "Unfavorite" : "Favorite", keys: SearchAction.addFavorite.keys
+                    )
+                    KeyHint(action: "Actions", keys: "⌘K")
+                }
+                KeyHint(action: selected.actionTitle)
+            }
+        }
     }
 }
 
 private struct ResultRow: View {
+    static let height: CGFloat = 40
+
     let result: SearchResult
     let isSelected: Bool
+    let isFavorite: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            switch result {
-            case .calculation(let value):
-                Image(systemName: "equal.circle.fill")
-                    .font(.system(size: 24))
-                    .frame(width: 32)
-                Text(value)
-                Spacer()
-                hint("Copy")
-            case .app(let name, let path):
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
-                Text(name)
-                Spacer()
-                fileHint
-            case .setting(let name, let path):
-                Image(nsImage: SettingsPages.icon(path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name)
-                    Text("System Settings")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                hint("Open")
-            case .folder(let name, let path), .file(let name, let path):
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name)
-                    Text(folder(of: path))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .truncationMode(.middle)
-                }
-                Spacer()
-                fileHint
+        HStack(spacing: 10) {
+            icon
+            Text(result.title).font(.system(size: 13, weight: .medium))
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .truncationMode(.middle)
+                    .layoutPriority(-1)  // The name matters more.
             }
+            Spacer(minLength: 12)
+            if isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityLabel("Favorite")
+            }
+            Text(result.kind)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
         }
-        .font(.system(size: 16))
         .lineLimit(1)
+        .frame(height: Self.height)
         .panelRow(isSelected: isSelected)
     }
 
-    /// Tells apart files that share a name.
-    private func folder(of path: String) -> String {
-        ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
-    }
-
-    private var fileHint: some View {
-        HStack(spacing: 12) {
-            hint("Show in Finder", keys: "⌘↩")
-            hint("Open")
-        }
-        .fixedSize()  // Long names give way instead.
-    }
-
     @ViewBuilder
-    private func hint(_ action: String, keys: String = "↩") -> some View {
-        if isSelected { KeyHint(action: action, keys: keys) }
+    private var icon: some View {
+        switch result {
+        case .calculation: SymbolIcon(symbol: "equal", color: .orange)
+        case .app(_, let path), .folder(_, let path), .file(_, let path): IconView(source: .file(path))
+        case .setting(_, let path): IconView(source: .settingsPage(path))
+        case .command(_, let id): SymbolIcon(symbol: BuiltInCommand(rawValue: id)?.symbol ?? "questionmark", color: .red)
+        }
+    }
+
+    /// Tells apart results that share a name.
+    private var detail: String? {
+        switch result {
+        case .calculation, .app, .command, .setting: nil
+        case .folder(_, let path), .file(_, let path):
+            ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+        }
+    }
+}
+
+private extension SearchResult {
+    var title: String {
+        switch self {
+        case .calculation(let value): value
+        case .app(let name, _), .command(let name, _), .setting(let name, _), .folder(let name, _), .file(let name, _): name
+        }
+    }
+
+    var kind: String {
+        switch self {
+        case .calculation: "Result"
+        case .app: "App"
+        case .command: "Command"
+        case .setting: "System Settings"
+        case .folder: "Folder"
+        case .file: "File"
+        }
+    }
+
+    /// What Return does.
+    var actionTitle: String {
+        switch self {
+        case .calculation: "Copy"
+        case .app, .command, .setting, .folder, .file: "Open"
+        }
     }
 }

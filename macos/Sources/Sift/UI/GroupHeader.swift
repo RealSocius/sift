@@ -2,18 +2,16 @@ import SwiftUI
 
 /// The title above a group of rows.
 struct GroupHeader: View {
+    static let height: CGFloat = 30
+
     let title: String
-    let hasLine: Bool
 
     var body: some View {
         Text(title)
             .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .overlay(alignment: .top) {
-                if hasLine { Divider() }
-            }
-            .padding(.top, 6)  // Keeps the line off a selected row.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: Self.height)
             .padding(.horizontal, 10)
             .accessibilityAddTraits(.isHeader)
     }

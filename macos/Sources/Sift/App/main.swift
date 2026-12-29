@@ -13,6 +13,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     var pages: [SettingsPage] = []
     let settings = clock.measure { pages = SettingsPages.all() }
     engine.setSettings(pages: pages)
+    engine.setCommands(commands: BuiltInCommand.all)
     var index: FileIndex?
     if FileSearchSetting.isOn, FileSource.saved == .sift {
         let duration = clock.measure { index = FileIndexer.makeIndex() }
@@ -35,6 +36,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
         switch result {
         case .calculation(let value): print("= \(value)")
         case .app(let name, let path): print("app\t\(name)\t\(path)")
+        case .command(let name, let id): print("command\t\(name)\t\(id)")
         case .setting(let name, let path): print("setting\t\(name)\t\(path)")
         case .folder(let name, let path): print("folder\t\(name)\t\(path)")
         case .file(let name, let path): print("file\t\(name)\t\(path)")

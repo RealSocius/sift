@@ -5,9 +5,12 @@ import SwiftUI
 /// A window that takes keyboard input without activating Sift, so the app
 /// underneath stays frontmost.
 class FloatingPanel: NSPanel {
-    init(width: CGFloat, height: CGFloat) {
+    /// The same for all, so that going from one to another feels like one window.
+    static let size = NSSize(width: 760, height: 480)
+
+    init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+            contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -19,6 +22,7 @@ class FloatingPanel: NSPanel {
         hasShadow = true
         hidesOnDeactivate = false
         animationBehavior = .none
+        isMovableByWindowBackground = true
     }
 
     func setContent(_ view: some View) {
@@ -37,6 +41,7 @@ class FloatingPanel: NSPanel {
     func show() {
         moveToActiveScreen()
         makeKeyAndOrderFront(nil)
+        focusTextField()
     }
 
     func hide() {
@@ -51,7 +56,10 @@ class FloatingPanel: NSPanel {
 
     /// Handles navigation before the text field sees it.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, !isComposingText, handleKey(event) { return }
+        if event.type == .keyDown {
+            if !isComposingText, handleKey(event) { return }
+            focusTextField()
+        }
         super.sendEvent(event)
     }
 
@@ -64,10 +72,18 @@ class FloatingPanel: NSPanel {
 
     /// Grows downwards, keeping the search field still.
     func resize(toHeight height: CGFloat) {
-        var newFrame = frame
-        newFrame.origin.y = frame.maxY - height
-        newFrame.size.height = height
-        setFrame(newFrame, display: true)
+        guard frame.height != height else { return }
+        setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height), display: true)
+    }
+
+    /// SwiftUI sometimes leaves the keyboard nowhere, such as after a click on
+    /// a row, and typing would do nothing.
+    private func focusTextField() {
+        guard firstResponder === self || firstResponder === contentView,
+              let field = contentView?.firstTextField else { return }
+        makeFirstResponder(field)
+        // Otherwise the next letter would replace what is there.
+        field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
     }
 
     /// While an input method is composing, keys belong to it.
@@ -81,5 +97,20 @@ class FloatingPanel: NSPanel {
         let area = screen.visibleFrame
         let top = area.maxY - area.height * 0.2
         setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: top - frame.height))
+    }
+}
+
+private extension NSView {
+    var firstTextField: NSTextField? {
+        if let field = self as? NSTextField, field.isEditable { return field }
+        return subviews.lazy.compactMap(\.firstTextField).first
+    }
+}
+
+extension NSEvent {
+    /// Whether the keys are exactly these, in any keyboard layout.
+    func isShortcut(_ character: String, _ modifiers: ModifierFlags) -> Bool {
+        modifierFlags.intersection([.command, .option, .control, .shift]) == modifiers
+            && charactersIgnoringModifiers?.lowercased() == character
     }
 }

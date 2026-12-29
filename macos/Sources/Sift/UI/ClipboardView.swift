@@ -12,7 +12,6 @@ struct ClipboardView: View {
     var body: some View {
         VStack(spacing: 0) {
             PanelSearchField(symbol: "clipboard", prompt: "Search what you copied", text: $model.query)
-            Divider()
             if model.entries.isEmpty {
                 Group {
                     if model.isBlocked {
@@ -29,8 +28,7 @@ struct ClipboardView: View {
                     Divider()
                     preview
                 }
-                Divider()
-                actions
+                footer
             }
         }
         .panelBackground()
@@ -41,18 +39,21 @@ struct ClipboardView: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.entries.enumerated()), id: \.element.id) { index, entry in
-                        if let day = model.headers[index] {
-                            GroupHeader(title: day, hasLine: false).frame(height: 28)
+                        VStack(spacing: 0) {
+                            if let day = model.headers[index] {
+                                GroupHeader(title: day)
+                            }
+                            ClipboardRow(summary: entry.summary, isSelected: index == model.selection)
+                                .onTapGesture { model.select(index) }
+                                .simultaneousGesture(TapGesture(count: 2).onEnded {
+                                    onActivate(NSEvent.modifierFlags.contains(.command))
+                                })
                         }
-                        ClipboardRow(summary: entry.summary, isSelected: index == model.selection)
-                            .onTapGesture { model.select(index) }
-                            .simultaneousGesture(TapGesture(count: 2).onEnded {
-                                onActivate(NSEvent.modifierFlags.contains(.command))
-                            })
                     }
                 }
                 .padding(8)
             }
+            .scrollIndicators(.never)
             .onChange(of: model.selection) { _, selection in
                 guard model.entries.indices.contains(selection) else { return }
                 proxy.scrollTo(model.entries[selection].id)
@@ -75,15 +76,17 @@ struct ClipboardView: View {
         Text("macOS blocks new entries. [Allow access…](\(ClipboardSetting.systemSettings))")
     }
 
-    private var actions: some View {
-        HStack(spacing: 16) {
-            Group {
-                if model.isBlocked { blockedNote } else { Text("Clipboard History") }
+    private var footer: some View {
+        PanelFooter {
+            if model.isBlocked {
+                blockedNote
+            } else if model.canPaste {
+                Text("Clipboard History")
+            } else {
+                Button("Allow Sift to paste…") { Paster.requestAccess() }
+                    .buttonStyle(.link)
             }
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            Spacer()
+        } keys: {
             KeyHint(action: "Remove", keys: "⌃X")
             if model.canPaste {
                 KeyHint(action: "Copy", keys: "⌘↩")
@@ -92,8 +95,6 @@ struct ClipboardView: View {
                 KeyHint(action: "Copy")
             }
         }
-        .padding(.horizontal, 18)
-        .frame(height: 38)
     }
 }
 

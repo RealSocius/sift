@@ -13,9 +13,15 @@ final class SearchModel {
     /// Group titles by the index of the result they stand above. Empty if
     /// there is only one group, which needs none.
     private(set) var headers: [Int: String] = [:]
+    private(set) var favorites: Set<String> = []
     var selection = 0
+    /// The selected action while the menu with all of them is open.
+    private(set) var selectedAction: Int? {
+        didSet { onLayoutChanged() }
+    }
 
-    @ObservationIgnored var onResultsChanged: () -> Void = {}
+    @ObservationIgnored var onCommand: (BuiltInCommand) -> Void = { _ in }
+    @ObservationIgnored var onLayoutChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private let indexer: FileIndexer
     @ObservationIgnored private let fileSearch = FileSearch()
@@ -33,7 +39,31 @@ final class SearchModel {
     func reset() {
         fileSearch.cancel()
         files = []
+        favorites = Set(engine.favorites())
+        selectedAction = nil
         query = ""
+        updateResults()  // What to start with may have changed.
+        selection = 0
+    }
+
+    var selectedResult: SearchResult? {
+        results.indices.contains(selection) ? results[selection] : nil
+    }
+
+    /// For the selected result.
+    var actions: [SearchAction] {
+        guard let selectedResult, let id = selectedResult.id else { return [] }
+        let files: [SearchAction] = selectedResult.pathInFinder == nil ? [] : [.showInFinder, .copyPath]
+        return [.open] + files + [favorites.contains(id) ? .removeFavorite : .addFavorite]
+    }
+
+    func toggleActions() {
+        selectedAction = selectedAction == nil && !actions.isEmpty ? 0 : nil
+    }
+
+    func moveActionSelection(by offset: Int) {
+        guard let selectedAction else { return }
+        self.selectedAction = (selectedAction + offset + actions.count) % actions.count
     }
 
     func moveSelection(by offset: Int) {
@@ -43,22 +73,44 @@ final class SearchModel {
 
     /// Runs the selected result. Returns false if there is none.
     func activateSelection() -> Bool {
-        guard results.indices.contains(selection) else { return false }
-        switch results[selection] {
+        guard let selectedResult else { return false }
+        switch selectedResult {
         case .calculation(let value):
             copy(value)
         case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
         case .setting(_, let path):
             if SettingsPages.open(path) { recordUse(path, query: query) }
+        case .command(_, let id):
+            guard let command = BuiltInCommand(rawValue: id) else {
+                logger.error("Unknown command: \(id, privacy: .public)")
+                return false
+            }
+            recordUse(id, query: query)
+            onCommand(command)
         }
+        return true
+    }
+
+    /// Makes the selected result a favorite, or no longer one. Returns false
+    /// if that isn't possible.
+    func toggleFavorite() -> Bool {
+        guard let id = selectedResult?.id else { return false }
+        do {
+            guard try engine.toggleFavorite(id: id) else { return false }
+        } catch {
+            logger.error("Could not save a favorite: \(error.localizedDescription)")
+            return false
+        }
+        favorites = Set(engine.favorites())
+        if isStart { keepSelection { updateResults() } }
         return true
     }
 
     /// Selects the item in a Finder window. Returns false if the selected
     /// result isn't one Finder can show.
     func revealSelection() -> Bool {
-        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        guard let path = selectedResult?.pathInFinder else { return false }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         recordUse(path, query: query)
         return true
@@ -66,7 +118,7 @@ final class SearchModel {
 
     /// Returns false if the selected result has no path.
     func copySelectionPath() -> Bool {
-        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        guard let path = selectedResult?.pathInFinder else { return false }
         copy(path)
         recordUse(path, query: query)
         return true
@@ -75,11 +127,11 @@ final class SearchModel {
     /// Fills in the selected name while a path is being typed. Returns false
     /// if there is nothing to fill in.
     func completeSelection() -> Bool {
-        guard TypedPath.expand(query) != nil, results.indices.contains(selection) else { return false }
-        switch results[selection] {
+        guard TypedPath.expand(query) != nil, let selectedResult else { return false }
+        switch selectedResult {
         case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
         case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
-        case .calculation, .app, .setting: return false
+        case .calculation, .app, .command, .setting: return false
         }
         return true
     }
@@ -105,6 +157,11 @@ final class SearchModel {
         } catch {
             logger.error("Could not save usage: \(error.localizedDescription)")
         }
+    }
+
+    /// Nothing is typed yet.
+    var isStart: Bool {
+        query.allSatisfy(\.isWhitespace)
     }
 
     private func queryChanged() {
@@ -156,17 +213,29 @@ final class SearchModel {
         }
     }
 
-    /// Keeps a selection the user has moved on the same item.
+    /// Keeps a selection the user has moved, or opened the menu for, on the same item.
     private func keepSelection(during update: () -> Void) {
-        let selected = selection > 0 && results.indices.contains(selection) ? results[selection] : nil
+        let selected = selection > 0 || selectedAction != nil ? selectedResult : nil
         update()
-        selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
+        let newSelection = selected.flatMap { results.firstIndex(of: $0) }
+        selection = newSelection ?? 0
+        if newSelection == nil { selectedAction = nil }
     }
 
-    private func setResults(_ newResults: [SearchResult]) {
+    private func setResults(_ newResults: [SearchResult], headers newHeaders: [Int: String]? = nil) {
         results = newResults
-        headers = Self.headers(for: results)
-        onResultsChanged()
+        headers = newHeaders ?? Self.headers(for: results)
+        onLayoutChanged()
+    }
+
+    private func showStart() {
+        guard StartSetting.isOn else {
+            setResults([])
+            return
+        }
+        let start = engine.start(limit: UInt32(Self.maxResults))
+        let titles: [String?] = start.favorites.map { _ in "Favorites" } + start.recent.map { _ in "Recent" }
+        setResults(start.favorites + start.recent, headers: titles.groupStarts)
     }
 
     private static func headers(for results: [SearchResult]) -> [Int: String] {
@@ -176,6 +245,10 @@ final class SearchModel {
 
     // Runs on the main thread: ranking what is already in memory is fast.
     private func updateResults() {
+        if isStart {
+            showStart()
+            return
+        }
         let started = ContinuousClock.now
         let limit = UInt32(Self.maxResults)
         let ranked = if FileSearchSetting.isOn, let index = indexer.index {
@@ -193,7 +266,16 @@ extension SearchResult {
     var pathInFinder: String? {
         switch self {
         case .app(_, let path), .folder(_, let path), .file(_, let path): path
-        case .calculation, .setting: nil
+        case .calculation, .command, .setting: nil
+        }
+    }
+
+    /// What the engine knows it by. Nil for a calculation.
+    var id: String? {
+        switch self {
+        case .app(_, let path), .setting(_, let path), .folder(_, let path), .file(_, let path): path
+        case .command(_, let id): id
+        case .calculation: nil
         }
     }
 }
@@ -204,6 +286,7 @@ private extension SearchResult {
         switch self {
         case .calculation: nil
         case .app: "Apps"
+        case .command: "Commands"
         case .setting: "Settings"
         case .folder: "Folders"
         case .file: "Files"

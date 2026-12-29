@@ -8,7 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = UsageHistory.makeEngine()
     private let indexer = FileIndexer()
     private let clipboard = ClipboardRecorder()
-    private lazy var searchPanel = SearchPanel(model: SearchModel(engine: engine, indexer: indexer))
+    private lazy var searchModel = SearchModel(engine: engine, indexer: indexer)
+    private lazy var searchPanel = SearchPanel(model: searchModel)
     private lazy var clipboardPanel = ClipboardPanel(model: ClipboardModel(recorder: clipboard))
     private lazy var settings = SettingsWindow(
         model: SettingsModel(engine: engine, indexer: indexer, clipboard: clipboard) { [weak self] action, shortcut in
@@ -29,11 +30,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ClipboardSetting.isOn { _ = register(.saved(for: .clipboard), for: .clipboard) }
         clipboard.refresh()
         clipboard.startCleanup()
+        engine.setCommands(commands: BuiltInCommand.all)
+        engine.setPackages(extensions: ClutterFilter.indexRules(home: NSHomeDirectory()).packages)
+        searchModel.onCommand = { [weak self] in self?.run($0) }
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         let scan = { [engine] in
             let apps = AppDiscovery.installedApps()
             engine.setApps(apps: apps)
             logger.info("Indexed \(apps.count) apps")
+            DispatchQueue.main.async {
+                IconLoader.shared.reset()
+                IconLoader.shared.prepare(apps.map { .file($0.path) })
+            }
         }
         // Watches before the first scan, so no change falls in between.
         appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue) { _, _ in scan() }
@@ -60,6 +68,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showSettings() {
         settings.show()
+    }
+
+    private func run(_ command: BuiltInCommand) {
+        switch command {
+        case .clipboardHistory where ClipboardSetting.isOn: clipboardPanel.show()
+        // That is where to turn it on.
+        case .clipboardHistory: settings.show()
+        }
     }
 
     /// Replaces the registered shortcut. Returns false if macOS refuses.

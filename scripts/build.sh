@@ -3,6 +3,8 @@
 # With --install, also copies it to /Applications and opens it.
 # With --dev, adds the --query option. Never release that: other programs could
 # use it to list files that only Sift may read.
+# SIGN_IDENTITY names a certificate to sign with. With one, macOS keeps the
+# permissions you gave Sift when you install a new build.
 set -euo pipefail
 
 install=false
@@ -60,7 +62,7 @@ cp macos/Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp scripts/install.sh "$app/Contents/Resources/install.sh"  # For updates.
 # The hardened runtime keeps other programs from loading code into Sift and
 # using its access to files.
-codesign --force --options runtime --sign - "$app"
+codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app"
 echo "Built $app"
 
 if $install; then
