@@ -80,8 +80,11 @@ struct ClipboardView: View {
         PanelFooter {
             if model.isBlocked {
                 blockedNote
-            } else {
+            } else if model.canPaste {
                 Text("Clipboard History")
+            } else {
+                Button("Allow Sift to paste…") { Paster.requestAccess() }
+                    .buttonStyle(.link)
             }
         } keys: {
             KeyHint(action: "Remove", keys: "⌃X")
