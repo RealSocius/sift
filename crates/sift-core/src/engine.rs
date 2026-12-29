@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, index::FileIndex, matching::{file_score, fold, is_confident, is_exact, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, FileGuess, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -171,19 +171,9 @@ impl Engine {
         self.history.clear()
     }
 
-    /// Like `search`, with the files from `index` and any others in `files`.
-    pub fn search_index(
-        &self, input: &str, index: &FileIndex, files: &[Item], limit: usize, now: i64,
-    ) -> Vec<SearchResult> {
-        /// Leaves room for usage to reorder them.
-        const CANDIDATES: usize = 60;
-        let mut found = index.search(input, CANDIDATES);
-        // What the user opens may match too weakly to be among those.
-        found.extend(self.history.paths().filter_map(|path| index.get(path)));
-        found.extend_from_slice(files);
-        let mut seen = HashSet::new();
-        found.retain(|item| seen.insert(item.path.clone()));
-        self.search(input, &found, limit, now)
+    /// Paths and ids of everything the user has opened.
+    pub fn opened(&self) -> Vec<String> {
+        self.history.paths().map(str::to_owned).collect()
     }
 
     /// A calculation, then apps, commands, settings, folders and files, each group with its best

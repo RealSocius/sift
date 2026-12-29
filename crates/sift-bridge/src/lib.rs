@@ -190,11 +190,13 @@ impl SiftEngine {
         from_core(self.lock().search(&query, &into_core(files), limit as usize, now()))
     }
 
-    /// Like `search`, with the files from `index` and any others in `files`.
-    pub fn search_index(
-        &self, query: String, index: Arc<FileIndex>, files: Vec<Item>, limit: u32,
-    ) -> Vec<SearchResult> {
-        from_core(self.lock().search_index(&query, &index.index, &into_core(files), limit as usize, now()))
+    /// Files that `search` may show for `query`. Slow enough to block typing, so
+    /// call it in the background.
+    pub fn file_candidates(&self, query: String, index: Arc<FileIndex>) -> Vec<Item> {
+        // Its own line, so that the engine is free again while the index is searched.
+        let opened = self.lock().opened();
+        let found = index.index.candidates(&query, &opened).into_iter();
+        found.map(|sift_core::Item { name, path, is_folder }| Item { name, path, is_folder }).collect()
     }
 }
 

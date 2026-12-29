@@ -17,7 +17,8 @@ enum FileSource: String, CaseIterable {
 /// thread; the work happens in the background.
 @Observable
 final class FileIndexer {
-    /// Nil while it is off or still reading the disk. Spotlight steps in then.
+    /// Nil while it is off or reads the disk for the first time. Spotlight steps
+    /// in then.
     private(set) var index: FileIndex?
     private(set) var count = 0
     /// Folders macOS keeps from Sift. Spotlight still knows what is in them.
@@ -34,6 +35,9 @@ final class FileIndexer {
         if isWanted, watchers.isEmpty { start() }
         if !isWanted, !watchers.isEmpty { stop() }
     }
+
+    /// Whether it reads the disk for the first time.
+    var isReading: Bool { index == nil && !watchers.isEmpty }
 
     /// Builds an index and waits for it.
     static func makeIndex() -> FileIndex {

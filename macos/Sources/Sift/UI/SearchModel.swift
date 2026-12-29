@@ -15,6 +15,8 @@ final class SearchModel {
     private(set) var headers: [Int: String] = [:]
     private(set) var favorites: Set<String> = []
     var selection = 0
+    /// More results may follow.
+    private(set) var isSearching = false
     /// The selected action while the menu with all of them is open.
     private(set) var selectedAction: Int? {
         didSet { onLayoutChanged() }
@@ -24,7 +26,7 @@ final class SearchModel {
     @ObservationIgnored var onLayoutChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private let indexer: FileIndexer
-    @ObservationIgnored private let fileSearch = FileSearch()
+    @ObservationIgnored private let fileSearch: FileSearch
     @ObservationIgnored private var files: [Item] = []
     /// Concurrent, so a slow disk only holds up its own folders.
     @ObservationIgnored private let pathQueue = DispatchQueue(
@@ -34,10 +36,12 @@ final class SearchModel {
     init(engine: SiftEngine, indexer: FileIndexer) {
         self.engine = engine
         self.indexer = indexer
+        fileSearch = FileSearch(engine: engine, indexer: indexer)
     }
 
     func reset() {
         fileSearch.cancel()
+        isSearching = false
         files = []
         favorites = Set(engine.favorites())
         selectedAction = nil
@@ -45,6 +49,8 @@ final class SearchModel {
         updateResults()  // What to start with may have changed.
         selection = 0
     }
+
+    var isIndexing: Bool { indexer.isReading }
 
     var selectedResult: SearchResult? {
         results.indices.contains(selection) ? results[selection] : nil
@@ -165,8 +171,8 @@ final class SearchModel {
     }
 
     private func queryChanged() {
+        fileSearch.cancel()
         if let path = TypedPath.expand(query) {
-            fileSearch.cancel()
             files = []
             list(path)
             return
@@ -175,22 +181,12 @@ final class SearchModel {
         // arrive, so the list doesn't flicker while typing.
         updateResults()
         selection = 0
-        guard FileSearchSetting.isOn else { return }
-        let hasIndex = indexer.index != nil
-        let unreadable = indexer.unreadable.map { $0 + "/" }
-        if hasIndex, unreadable.isEmpty {
-            fileSearch.cancel()
-            files = []
-            return
-        }
-        fileSearch.search(query) { [weak self] files in
-            // Beside Sift's index, Spotlight only covers what that couldn't read.
-            self?.show(hasIndex ? files.filter { file in unreadable.contains { file.path.hasPrefix($0) } } : files)
-        }
+        isSearching = FileSearchSetting.isOn && fileSearch.search(query) { [weak self] in self?.show($0, isComplete: $1) }
     }
 
-    private func show(_ newFiles: [Item]) {
+    private func show(_ newFiles: [Item], isComplete: Bool) {
         files = newFiles
+        isSearching = !isComplete
         keepSelection { updateResults() }
     }
 
@@ -204,10 +200,12 @@ final class SearchModel {
             return !shown[typed.upperBound...].contains("/")
         })
         selection = 0
+        isSearching = true
         pathQueue.async { [weak self, query] in
             let found = listPath(path: path, limit: UInt32(Self.maxResults))
             DispatchQueue.main.async {
                 guard let self, self.query == query else { return }
+                self.isSearching = false
                 self.keepSelection { self.setResults(found) }
             }
         }
@@ -251,11 +249,7 @@ final class SearchModel {
         }
         let started = ContinuousClock.now
         let limit = UInt32(Self.maxResults)
-        let ranked = if FileSearchSetting.isOn, let index = indexer.index {
-            engine.searchIndex(query: query, index: index, files: files, limit: limit)
-        } else {
-            engine.search(query: query, files: files, limit: limit)
-        }
+        let ranked = engine.search(query: query, files: files, limit: limit)
         logger.debug("Ranking took \(String(describing: ContinuousClock.now - started))")
         setResults(ranked)
     }

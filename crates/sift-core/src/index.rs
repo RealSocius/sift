@@ -1,4 +1,4 @@
-//! An index of file and folder names, kept in memory.
+//! An index of file and folder names, searched in memory.
 //!
 //! Folders form a tree. Each holds the names of its files in one string, so a
 //! search runs over a few megabytes of text without following pointers to
@@ -160,9 +160,21 @@ impl FileIndex {
         }
     }
 
+    /// The best matches for `input`, best first, and those of `opened` that are
+    /// in the index: they may match too weakly to be among the best, but usage
+    /// can lift them.
+    pub fn candidates(&self, input: &str, opened: &[String]) -> Vec<Item> {
+        /// Leaves room for usage to reorder them.
+        const LIMIT: usize = 60;
+        let mut found = self.search(input, LIMIT);
+        let mut seen: HashSet<String> = found.iter().map(|item| item.path.clone()).collect();
+        found.extend(opened.iter().filter_map(|path| self.get(path)).filter(|item| seen.insert(item.path.clone())));
+        found
+    }
+
     /// The best matches for `input`: up to `limit` folders and as many files.
     /// Guesses only if no name contains what was typed.
-    pub fn search(&self, input: &str, limit: usize) -> Vec<Item> {
+    fn search(&self, input: &str, limit: usize) -> Vec<Item> {
         let query = fold(input.trim());
         if query.chars().count() < 2 || query.contains(SEPARATOR) {
             return Vec::new();
