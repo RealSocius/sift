@@ -55,7 +55,7 @@ impl SearchResult {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Start {
     pub favorites: Vec<SearchResult>,
-    pub suggestions: Vec<SearchResult>,
+    pub recent: Vec<SearchResult>,
 }
 
 /// Holds apps and usage history in memory and answers queries. Times are
@@ -98,20 +98,21 @@ impl Engine {
         self.favorites.toggle(id)
     }
 
-    /// Favorites, then what the user opens most, at most `limit` in all.
+    /// Favorites, then the last few things the user opened, at most `limit` in all.
     /// Leaves out what no longer exists.
-    pub fn start(&self, limit: usize, now: i64) -> Start {
+    pub fn start(&self, limit: usize) -> Start {
+        const MAX_RECENT: usize = 3;
         let favorites: Vec<SearchResult> =
             self.favorites().iter().filter_map(|id| self.find(id)).take(limit).collect();
-        let suggestions = self
+        let recent = self
             .history
-            .most_used(now)
+            .most_recent()
             .into_iter()
             .filter(|path| !self.favorites().iter().any(|favorite| favorite == path))
             .filter_map(|path| self.find(path))
-            .take(limit - favorites.len())
+            .take(MAX_RECENT.min(limit - favorites.len()))
             .collect();
-        Start { favorites, suggestions }
+        Start { favorites, recent }
     }
 
     /// What has this path or id, if it still exists.
@@ -535,29 +536,28 @@ mod tests {
     }
 
     #[test]
-    fn starts_with_favorites_and_most_used() {
-        let mut engine = engine(&["Mail", "Notes", "Safari"]);
+    fn starts_with_favorites_and_recent() {
+        let mut engine = engine(&["Mail", "Notes", "Safari", "Music", "Maps"]);
         engine.set_commands(vec![clipboard_command()]);
-        let folder = std::env::temp_dir().to_str().unwrap().trim_end_matches('/').to_owned();
-        for (path, uses) in [(app_path("Mail"), 3), (app_path("Notes"), 2), (folder.clone(), 1), ("/gone".into(), 9)] {
-            for _ in 0..uses {
-                engine.record_use(&path, "", 0).unwrap();
-            }
+        let opened = [app_path("Maps"), app_path("Mail"), app_path("Safari"), app_path("Notes"), app_path("Music")];
+        for (time, path) in opened.iter().enumerate() {
+            engine.record_use(path, "", time as i64).unwrap();
         }
+        engine.record_use("/gone", "", 9).unwrap();
         for id in [app_path("Notes"), "sift:clipboard-history".into(), "/gone".into()] {
             assert!(engine.toggle_favorite(&id).unwrap());
         }
         let paths = |results: Vec<SearchResult>| -> Vec<String> {
             results.iter().map(|result| result.path().unwrap().to_owned()).collect()
         };
-        let start = engine.start(9, 0);
+        let start = engine.start(9);
         assert_eq!(paths(start.favorites), [app_path("Notes"), "sift:clipboard-history".into()]);
-        assert_eq!(paths(start.suggestions), [app_path("Mail"), folder]);
-        assert_eq!(engine.start(3, 0).suggestions.len(), 1);
-        assert_eq!(engine.start(1, 0).favorites.len(), 1);
+        assert_eq!(paths(start.recent), [app_path("Music"), app_path("Safari"), app_path("Mail")]);
+        assert_eq!(engine.start(3).recent.len(), 1);
+        assert_eq!(engine.start(1).favorites.len(), 1);
         engine.clear_history().unwrap();
-        let start = engine.start(9, 0);
-        assert_eq!((start.favorites.len(), start.suggestions.len()), (2, 0));
+        let start = engine.start(9);
+        assert_eq!((start.favorites.len(), start.recent.len()), (2, 0));
     }
 
     #[test]

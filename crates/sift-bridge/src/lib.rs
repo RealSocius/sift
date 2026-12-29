@@ -45,7 +45,7 @@ pub enum SearchResult {
 #[derive(uniffi::Record)]
 pub struct Start {
     pub favorites: Vec<SearchResult>,
-    pub suggestions: Vec<SearchResult>,
+    pub recent: Vec<SearchResult>,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -164,10 +164,10 @@ impl SiftEngine {
         Ok(self.lock().toggle_favorite(&id)?)
     }
 
-    /// Favorites, then what the user opens most, at most `limit` in all.
+    /// Favorites, then the last few things the user opened, at most `limit` in all.
     pub fn start(&self, limit: u32) -> Start {
-        let start = self.lock().start(limit as usize, now());
-        Start { favorites: from_core(start.favorites), suggestions: from_core(start.suggestions) }
+        let start = self.lock().start(limit as usize);
+        Start { favorites: from_core(start.favorites), recent: from_core(start.recent) }
     }
 
     /// Notes that the user opened what has this path or id after typing `query`.

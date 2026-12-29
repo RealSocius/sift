@@ -206,13 +206,13 @@ final class SearchModel {
     }
 
     private func showStart() {
-        guard SuggestionSetting.isOn else {
+        guard StartSetting.isOn else {
             setResults([])
             return
         }
         let start = engine.start(limit: UInt32(Self.maxResults))
-        let titles: [String?] = start.favorites.map { _ in "Favorites" } + start.suggestions.map { _ in "Suggestions" }
-        setResults(start.favorites + start.suggestions, headers: titles.groupStarts)
+        let titles: [String?] = start.favorites.map { _ in "Favorites" } + start.recent.map { _ in "Recent" }
+        setResults(start.favorites + start.recent, headers: titles.groupStarts)
     }
 
     private static func headers(for results: [SearchResult]) -> [Int: String] {

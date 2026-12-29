@@ -4,7 +4,7 @@ struct SettingsView: View {
     let model: SettingsModel
     @AppStorage(FileSource.key) private var fileSource = FileSource.spotlight
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
-    @AppStorage(SuggestionSetting.key) private var showsSuggestions = true
+    @AppStorage(StartSetting.key) private var showsStart = true
     @AppStorage(ClipboardSetting.key) private var keepsClipboard = false
 
     var body: some View {
@@ -20,9 +20,9 @@ struct SettingsView: View {
                 ))
             }
             Section("Search") {
-                Toggle(isOn: $showsSuggestions) {
-                    Text("Show favorites and suggestions")
-                    Text("What you open often, before you type. ⇧⌘F makes the selected result a favorite.")
+                Toggle(isOn: $showsStart) {
+                    Text("Show favorites and recent items")
+                    Text("Before you type. ⇧⌘F makes the selected result a favorite.")
                 }
                 Toggle(isOn: $searchesFiles) {
                     Text("Search files")
