@@ -25,6 +25,7 @@
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
+- **Starts with your favorites** and what you open most, so often you don't type at all.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
 - **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
@@ -86,13 +87,14 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | <kbd>↩</kbd> | Open the result, or copy a calculation |
 | <kbd>⌘</kbd> <kbd>↩</kbd> | Show the app, file, or folder in Finder |
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Copy the path of the app, file, or folder |
+| <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>F</kbd> | Make the result a favorite, or no longer one |
 | <kbd>⇥</kbd> | Complete a path you're typing |
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
 ### Clipboard history
 
-Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <kbd>V</kbd> to see what you copied.
+Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <kbd>V</kbd> or search for `clipboard history` to see what you copied.
 
 | Press | To |
 |---|---|
@@ -120,7 +122,7 @@ Sift searches the names of files in your home folder, not their contents, using 
 
 ### What does Sift store?
 
-What you open, how often, and what you typed to find it, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
+What you open, how often, what you typed to find it, and your favorites, in `~/Library/Application Support/Sift/usage.db`. It never leaves your Mac, and you can clear it in the settings.
 
 If you turn on the clipboard history, Sift also stores the text and images you copy, in `clipboard.db` in the same folder. The file isn't encrypted. Sift deletes entries after 30 days, even if you turn the history off again, keeps at most 200 images, and leaves out what password managers mark as secret. Time Machine doesn't back the file up.
 
@@ -173,6 +175,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Copy path
 - [x] Typed paths like `~/Developer`
 - [x] Clipboard history
+- [x] Favorites and suggestions
 - [ ] Notarized download
 
 Not planned: AI chat, plugins, snippets, sync, or other platforms.

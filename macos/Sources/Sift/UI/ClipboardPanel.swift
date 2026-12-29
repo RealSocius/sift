@@ -25,16 +25,11 @@ final class ClipboardPanel: FloatingPanel {
         case kVK_DownArrow: model.moveSelection(by: 1)
         case kVK_UpArrow: model.moveSelection(by: -1)
         case kVK_Return, kVK_ANSI_KeypadEnter: activate(copiesOnly: event.modifierFlags.contains(.command))
-        case _ where isRemove(event): model.removeSelection()
+        // Control, because ⌘X cuts text in the search field.
+        case _ where event.isShortcut("x", .control): model.removeSelection()
         default: return super.handleKey(event)
         }
         return true
-    }
-
-    /// Control, because ⌘X cuts text in the search field.
-    private func isRemove(_ event: NSEvent) -> Bool {
-        event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control
-            && event.charactersIgnoringModifiers?.lowercased() == "x"
     }
 
     private func activate(copiesOnly: Bool) {

@@ -32,7 +32,10 @@ struct SearchView: View {
                             GroupHeader(title: title, hasLine: index > 0)
                                 .frame(height: Self.headerHeight)
                         }
-                        ResultRow(result: result, isSelected: index == model.selection)
+                        ResultRow(
+                            result: result, isSelected: index == model.selection,
+                            isFavorite: result.id.map(model.favorites.contains) ?? false
+                        )
                             .frame(height: Self.rowHeight)
                             .onTapGesture {
                                 model.selection = index
@@ -50,6 +53,7 @@ struct SearchView: View {
 private struct ResultRow: View {
     let result: SearchResult
     let isSelected: Bool
+    let isFavorite: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -66,6 +70,13 @@ private struct ResultRow: View {
                 Text(name)
                 Spacer()
                 fileHint
+            case .command(let name, let id):
+                Image(systemName: BuiltInCommand(rawValue: id)?.symbol ?? "questionmark")
+                    .font(.system(size: 20))
+                    .frame(width: 32)
+                Text(name)
+                Spacer()
+                hint("Open")
             case .setting(let name, let path):
                 IconView(source: .settingsPage(path))
                 VStack(alignment: .leading, spacing: 1) {
@@ -87,6 +98,12 @@ private struct ResultRow: View {
                 }
                 Spacer()
                 fileHint
+            }
+            if isFavorite {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Favorite")
             }
         }
         .font(.system(size: 16))

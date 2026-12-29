@@ -1,6 +1,8 @@
-use std::{collections::{HashMap, HashSet}, mem::discriminant, path::Path};
+use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
-use crate::{calculator, matching::{is_confident, is_exact, Query}, index::FileIndex, usage::History};
+use crate::{
+    calculator, favorites::Favorites, index::FileIndex, matching::{is_confident, is_exact, Query}, usage::History,
+};
 
 /// An app, a folder or a file.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,10 +22,18 @@ pub struct SettingsPage {
     pub path: String,
 }
 
+/// Something the launcher itself can do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Command {
+    pub name: String,
+    pub id: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SearchResult {
     Calculation { value: String },
     App { app: Item },
+    Command { command: Command },
     Setting { page: SettingsPage },
     Folder { folder: Item },
     File { file: Item },
@@ -36,8 +46,16 @@ impl SearchResult {
             Self::Calculation { .. } => None,
             Self::App { app: item } | Self::Folder { folder: item } | Self::File { file: item } => Some(&item.path),
             Self::Setting { page } => Some(&page.path),
+            Self::Command { command } => Some(&command.id),
         }
     }
+}
+
+/// What to show before the user types.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Start {
+    pub favorites: Vec<SearchResult>,
+    pub suggestions: Vec<SearchResult>,
 }
 
 /// Holds apps and usage history in memory and answers queries. Times are
@@ -46,13 +64,15 @@ impl SearchResult {
 pub struct Engine {
     apps: Vec<Item>,
     settings: Vec<SettingsPage>,
+    commands: Vec<Command>,
     history: History,
+    favorites: Favorites,
 }
 
 impl Engine {
-    /// Keeps usage history in the SQLite database at `path`.
+    /// Keeps usage history and favorites in the SQLite database at `path`.
     pub fn with_history(path: &Path) -> rusqlite::Result<Self> {
-        Ok(Self { history: History::open(path)?, ..Self::default() })
+        Ok(Self { history: History::open(path)?, favorites: Favorites::open(path)?, ..Self::default() })
     }
 
     pub fn set_apps(&mut self, apps: Vec<Item>) {
@@ -63,8 +83,56 @@ impl Engine {
         self.settings = pages;
     }
 
-    /// Notes that the user opened the app, page, folder or file at `path`
-    /// after typing `query`.
+    pub fn set_commands(&mut self, commands: Vec<Command>) {
+        self.commands = commands;
+    }
+
+    /// Paths, or the ids of commands, in the order they were added.
+    pub fn favorites(&self) -> &[String] {
+        self.favorites.ids()
+    }
+
+    /// Adds a path or the id of a command, or removes it if it is a favorite
+    /// already. Returns false if there is no room for more.
+    pub fn toggle_favorite(&mut self, id: &str) -> rusqlite::Result<bool> {
+        self.favorites.toggle(id)
+    }
+
+    /// Favorites, then what the user opens most, at most `limit` in all.
+    /// Leaves out what no longer exists.
+    pub fn start(&self, limit: usize, now: i64) -> Start {
+        let favorites: Vec<SearchResult> =
+            self.favorites().iter().filter_map(|id| self.find(id)).take(limit).collect();
+        let suggestions = self
+            .history
+            .most_used(now)
+            .into_iter()
+            .filter(|path| !self.favorites().iter().any(|favorite| favorite == path))
+            .filter_map(|path| self.find(path))
+            .take(limit - favorites.len())
+            .collect();
+        Start { favorites, suggestions }
+    }
+
+    /// What has this path or id, if it still exists.
+    fn find(&self, id: &str) -> Option<SearchResult> {
+        if let Some(app) = self.apps.iter().find(|app| app.path == id) {
+            return Some(SearchResult::App { app: app.clone() });
+        }
+        if let Some(page) = self.settings.iter().find(|page| page.path == id) {
+            return Some(SearchResult::Setting { page: page.clone() });
+        }
+        if let Some(command) = self.commands.iter().find(|command| command.id == id) {
+            return Some(SearchResult::Command { command: command.clone() });
+        }
+        let is_folder = fs::metadata(id).ok()?.is_dir();
+        let name = Path::new(id).file_name()?.to_str()?.to_owned();
+        let item = Item { name, path: id.to_owned(), is_folder };
+        Some(if is_folder { SearchResult::Folder { folder: item } } else { SearchResult::File { file: item } })
+    }
+
+    /// Notes that the user opened what has this path or id after typing
+    /// `query`.
     pub fn record_use(&mut self, path: &str, query: &str, now: i64) -> rusqlite::Result<()> {
         self.history.record(path, now)?;
         self.history.record_choice(query, path, now)
@@ -89,7 +157,7 @@ impl Engine {
         self.search(input, &found, limit, now)
     }
 
-    /// A calculation, then apps, settings, folders and files, each group with its best
+    /// A calculation, then apps, commands, settings, folders and files, each group with its best
     /// first and at most `limit` results in all. What the user keeps picking
     /// for this very search leads, along with its group. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
@@ -116,6 +184,14 @@ impl Engine {
             })
             .collect();
         settings.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
+        let mut commands: Vec<(f64, &Command)> = self
+            .commands
+            .iter()
+            .filter_map(|command| {
+                Some((query.score_setting(&command.name)? + self.history.boost(&command.id, now), command))
+            })
+            .collect();
+        commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
         let mut folders = Vec::new();
         let mut documents = Vec::new();
         for file in files {
@@ -136,8 +212,9 @@ impl Engine {
         let best = |group: &[(f64, &Item)]| group.first().map_or(0.0, |(score, _)| *score);
         let confident = apps.iter().take_while(|(score, _)| is_confident(*score)).count();
         let best_setting = settings.first().map_or(0.0, |(score, _)| *score);
-        let apps_lead =
-            confident > 0 || best(&apps) >= best(&folders).max(best(&documents)).max(best_setting);
+        let best_command = commands.first().map_or(0.0, |(score, _)| *score);
+        let best_other = best(&folders).max(best(&documents)).max(best_setting).max(best_command);
+        let apps_lead = confident > 0 || best(&apps) >= best_other;
         // "bluetooth" means that page, not Bluetooth File Exchange.
         let settings_lead = is_exact(best_setting) && !is_exact(best(&apps));
         // Beside a confident match, guesses only fill space nothing else needs.
@@ -147,6 +224,7 @@ impl Engine {
         let is_favorite = |path: &str| favorite == Some(path);
         let app_pinned = pin(&mut apps, |app| is_favorite(&app.path));
         pin(&mut settings, |page| is_favorite(&page.path));
+        pin(&mut commands, |command| is_favorite(&command.id));
         pin(&mut folders, |folder| is_favorite(&folder.path));
         pin(&mut documents, |file| is_favorite(&file.path));
         let wanted = wanted.max(usize::from(app_pinned));
@@ -155,9 +233,14 @@ impl Engine {
         const MAX_SETTINGS: usize = 2;
         settings.truncate(MAX_SETTINGS.min(limit));
         let limit = limit - settings.len();
+        const MAX_COMMANDS: usize = 3;
+        commands.truncate(MAX_COMMANDS.min(limit));
+        let limit = limit - commands.len();
         let [app_count, folder_count, file_count] =
             share(limit, [wanted, folders.len(), documents.len()], apps.len());
         let apps = apps.into_iter().take(app_count).map(|(_, app)| SearchResult::App { app: app.clone() });
+        let commands =
+            commands.into_iter().map(|(_, command)| SearchResult::Command { command: command.clone() });
         let settings = settings.into_iter().map(|(_, page)| SearchResult::Setting { page: page.clone() });
         let others = folders
             .into_iter()
@@ -165,11 +248,11 @@ impl Engine {
             .map(|(_, folder)| SearchResult::Folder { folder: folder.clone() })
             .chain(documents.into_iter().take(file_count).map(|(_, file)| SearchResult::File { file: file.clone() }));
         let mut results: Vec<SearchResult> = if !apps_lead {
-            settings.chain(others).chain(apps).collect()
+            commands.chain(settings).chain(others).chain(apps).collect()
         } else if settings_lead {
-            settings.chain(apps).chain(others).collect()
+            settings.chain(apps).chain(commands).chain(others).collect()
         } else {
-            apps.chain(settings).chain(others).collect()
+            apps.chain(commands).chain(settings).chain(others).collect()
         };
         if let Some(group) = results.iter().find(|result| result.path().is_some_and(is_favorite)).map(discriminant) {
             results.sort_by_key(|result| discriminant(result) != group);
@@ -278,6 +361,7 @@ mod tests {
             SearchResult::Calculation { value } => value,
             SearchResult::App { app } => app.name,
             SearchResult::Setting { page } => page.name,
+            SearchResult::Command { command } => command.name,
             SearchResult::Folder { folder } => folder.path,
             SearchResult::File { file } => file.path,
         })
@@ -336,6 +420,7 @@ mod tests {
             SearchResult::Calculation { value } => format!("={value}"),
             SearchResult::App { app } => format!("app {}", app.name),
             SearchResult::Setting { page } => format!("setting {}", page.name),
+            SearchResult::Command { command } => format!("command {}", command.name),
             SearchResult::Folder { folder } => format!("folder {}", folder.name),
             SearchResult::File { file } => format!("file {}", file.name),
         };
@@ -428,6 +513,51 @@ mod tests {
         assert_eq!(listed(&engine, "keyboard", &[], 9), ["setting Keyboard", "app Keyboard Maestro"]);
         // One letter fits too many pages.
         assert_eq!(listed(&engine, "w", &[], 9), Vec::<String>::new());
+    }
+
+    fn clipboard_command() -> Command {
+        Command { name: "Clipboard History".into(), id: "sift:clipboard-history".into() }
+    }
+
+    #[test]
+    fn finds_commands() {
+        let mut engine = engine(&["Clip Studio", "Safari"]);
+        engine.set_commands(vec![clipboard_command()]);
+        let first = |query| engine.search(query, &[], 9, 0).into_iter().next();
+        let command = Some(SearchResult::Command { command: clipboard_command() });
+        for query in ["clipb", "history", "Clipboard History"] {
+            assert_eq!(first(query), command, "{query}");
+        }
+        // Apps come first if they match just as well.
+        assert_eq!(engine.search("clip", &[], 9, 0).len(), 2);
+        assert!(matches!(first("clip"), Some(SearchResult::App { .. })));
+        assert_eq!(first("c").filter(|result| Some(result) == command.as_ref()), None);
+    }
+
+    #[test]
+    fn starts_with_favorites_and_most_used() {
+        let mut engine = engine(&["Mail", "Notes", "Safari"]);
+        engine.set_commands(vec![clipboard_command()]);
+        let folder = std::env::temp_dir().to_str().unwrap().trim_end_matches('/').to_owned();
+        for (path, uses) in [(app_path("Mail"), 3), (app_path("Notes"), 2), (folder.clone(), 1), ("/gone".into(), 9)] {
+            for _ in 0..uses {
+                engine.record_use(&path, "", 0).unwrap();
+            }
+        }
+        for id in [app_path("Notes"), "sift:clipboard-history".into(), "/gone".into()] {
+            assert!(engine.toggle_favorite(&id).unwrap());
+        }
+        let paths = |results: Vec<SearchResult>| -> Vec<String> {
+            results.iter().map(|result| result.path().unwrap().to_owned()).collect()
+        };
+        let start = engine.start(9, 0);
+        assert_eq!(paths(start.favorites), [app_path("Notes"), "sift:clipboard-history".into()]);
+        assert_eq!(paths(start.suggestions), [app_path("Mail"), folder]);
+        assert_eq!(engine.start(3, 0).suggestions.len(), 1);
+        assert_eq!(engine.start(1, 0).favorites.len(), 1);
+        engine.clear_history().unwrap();
+        let start = engine.start(9, 0);
+        assert_eq!((start.favorites.len(), start.suggestions.len()), (2, 0));
     }
 
     #[test]

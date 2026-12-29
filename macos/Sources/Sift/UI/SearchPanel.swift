@@ -27,16 +27,11 @@ final class SearchPanel: FloatingPanel {
         case kVK_UpArrow: model.moveSelection(by: -1)
         case kVK_Return, kVK_ANSI_KeypadEnter: activate(inFinder: event.modifierFlags.contains(.command))
         case kVK_Tab: return completePath()
-        case _ where isCopyPath(event): if model.copySelectionPath() { hide() }
+        case _ where event.isShortcut("c", [.command, .option]): if model.copySelectionPath() { hide() }
+        case _ where event.isShortcut("f", [.command, .shift]): if !model.toggleFavorite() { NSSound.beep() }
         default: return super.handleKey(event)
         }
         return true
-    }
-
-    /// Finder's shortcut for the same.
-    private func isCopyPath(_ event: NSEvent) -> Bool {
-        event.modifierFlags.intersection([.command, .option, .control, .shift]) == [.command, .option]
-            && event.charactersIgnoringModifiers?.lowercased() == "c"
     }
 
     private func completePath() -> Bool {

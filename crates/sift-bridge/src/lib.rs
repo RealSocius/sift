@@ -24,13 +24,28 @@ pub struct SettingsPage {
     pub path: String,
 }
 
+/// Something Sift itself can do.
+#[derive(uniffi::Record)]
+pub struct Command {
+    pub name: String,
+    pub id: String,
+}
+
 #[derive(uniffi::Enum)]
 pub enum SearchResult {
     Calculation { value: String },
     App { name: String, path: String },
+    Command { name: String, id: String },
     Setting { name: String, path: String },
     Folder { name: String, path: String },
     File { name: String, path: String },
+}
+
+/// What to show before the user types.
+#[derive(uniffi::Record)]
+pub struct Start {
+    pub favorites: Vec<SearchResult>,
+    pub suggestions: Vec<SearchResult>,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -105,14 +120,14 @@ pub struct SiftEngine {
 
 #[uniffi::export]
 impl SiftEngine {
-    /// Usage history lasts only as long as this object.
+    /// Usage history and favorites last only as long as this object.
     #[uniffi::constructor]
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self { engine: Mutex::default() }
     }
 
-    /// Keeps usage history in a database at `path`, created if missing.
+    /// Keeps usage history and favorites in a database at `path`, created if missing.
     #[uniffi::constructor]
     pub fn with_history(path: String) -> Result<Self, SiftError> {
         let engine = sift_core::Engine::with_history(Path::new(&path))?;
@@ -132,7 +147,30 @@ impl SiftEngine {
         self.lock().set_settings(pages.collect());
     }
 
-    /// Notes that the user opened what is at `path` after typing `query`.
+    /// Replaces the set of commands to search.
+    pub fn set_commands(&self, commands: Vec<Command>) {
+        let commands = commands.into_iter().map(|Command { name, id }| sift_core::Command { name, id });
+        self.lock().set_commands(commands.collect());
+    }
+
+    /// Paths, or the ids of commands, in the order they were added.
+    pub fn favorites(&self) -> Vec<String> {
+        self.lock().favorites().to_vec()
+    }
+
+    /// Adds a path or the id of a command, or removes it if it is a favorite
+    /// already. Returns false if there is no room for more.
+    pub fn toggle_favorite(&self, id: String) -> Result<bool, SiftError> {
+        Ok(self.lock().toggle_favorite(&id)?)
+    }
+
+    /// Favorites, then what the user opens most, at most `limit` in all.
+    pub fn start(&self, limit: u32) -> Start {
+        let start = self.lock().start(limit as usize, now());
+        Start { favorites: from_core(start.favorites), suggestions: from_core(start.suggestions) }
+    }
+
+    /// Notes that the user opened what has this path or id after typing `query`.
     pub fn record_use(&self, path: String, query: String) -> Result<(), SiftError> {
         Ok(self.lock().record_use(&path, &query, now())?)
     }
@@ -301,6 +339,9 @@ fn from_core(results: Vec<sift_core::SearchResult>) -> Vec<SearchResult> {
         .map(|result| match result {
             sift_core::SearchResult::Calculation { value } => SearchResult::Calculation { value },
             sift_core::SearchResult::App { app } => SearchResult::App { name: app.name, path: app.path },
+            sift_core::SearchResult::Command { command } => {
+                SearchResult::Command { name: command.name, id: command.id }
+            }
             sift_core::SearchResult::Setting { page } => SearchResult::Setting { name: page.name, path: page.path },
             sift_core::SearchResult::Folder { folder } => SearchResult::Folder { name: folder.name, path: folder.path },
             sift_core::SearchResult::File { file } => SearchResult::File { name: file.name, path: file.path },

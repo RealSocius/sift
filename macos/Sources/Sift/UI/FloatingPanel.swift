@@ -83,3 +83,11 @@ class FloatingPanel: NSPanel {
         setFrameOrigin(NSPoint(x: area.midX - frame.width / 2, y: top - frame.height))
     }
 }
+
+extension NSEvent {
+    /// Whether the keys are exactly these, in any keyboard layout.
+    func isShortcut(_ character: String, _ modifiers: ModifierFlags) -> Bool {
+        modifierFlags.intersection([.command, .option, .control, .shift]) == modifiers
+            && charactersIgnoringModifiers?.lowercased() == character
+    }
+}

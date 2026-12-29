@@ -13,8 +13,10 @@ final class SearchModel {
     /// Group titles by the index of the result they stand above. Empty if
     /// there is only one group, which needs none.
     private(set) var headers: [Int: String] = [:]
+    private(set) var favorites: Set<String> = []
     var selection = 0
 
+    @ObservationIgnored var onCommand: (BuiltInCommand) -> Void = { _ in }
     @ObservationIgnored var onResultsChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private let indexer: FileIndexer
@@ -33,7 +35,10 @@ final class SearchModel {
     func reset() {
         fileSearch.cancel()
         files = []
+        favorites = Set(engine.favorites())
         query = ""
+        updateResults()  // What to start with may have changed.
+        selection = 0
     }
 
     func moveSelection(by offset: Int) {
@@ -51,7 +56,29 @@ final class SearchModel {
             open(path)
         case .setting(_, let path):
             if SettingsPages.open(path) { recordUse(path, query: query) }
+        case .command(_, let id):
+            guard let command = BuiltInCommand(rawValue: id) else {
+                logger.error("Unknown command: \(id, privacy: .public)")
+                return false
+            }
+            recordUse(id, query: query)
+            onCommand(command)
         }
+        return true
+    }
+
+    /// Makes the selected result a favorite, or no longer one. Returns false
+    /// if that isn't possible.
+    func toggleFavorite() -> Bool {
+        guard results.indices.contains(selection), let id = results[selection].id else { return false }
+        do {
+            guard try engine.toggleFavorite(id: id) else { return false }
+        } catch {
+            logger.error("Could not save a favorite: \(error.localizedDescription)")
+            return false
+        }
+        favorites = Set(engine.favorites())
+        if isStart { keepSelection { updateResults() } }
         return true
     }
 
@@ -79,7 +106,7 @@ final class SearchModel {
         switch results[selection] {
         case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
         case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
-        case .calculation, .app, .setting: return false
+        case .calculation, .app, .command, .setting: return false
         }
         return true
     }
@@ -105,6 +132,11 @@ final class SearchModel {
         } catch {
             logger.error("Could not save usage: \(error.localizedDescription)")
         }
+    }
+
+    /// Nothing is typed yet.
+    private var isStart: Bool {
+        query.allSatisfy(\.isWhitespace)
     }
 
     private func queryChanged() {
@@ -163,10 +195,20 @@ final class SearchModel {
         selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
     }
 
-    private func setResults(_ newResults: [SearchResult]) {
+    private func setResults(_ newResults: [SearchResult], headers newHeaders: [Int: String]? = nil) {
         results = newResults
-        headers = Self.headers(for: results)
+        headers = newHeaders ?? Self.headers(for: results)
         onResultsChanged()
+    }
+
+    private func showStart() {
+        guard SuggestionSetting.isOn else {
+            setResults([])
+            return
+        }
+        let start = engine.start(limit: UInt32(Self.maxResults))
+        let titles: [String?] = start.favorites.map { _ in "Favorites" } + start.suggestions.map { _ in "Suggestions" }
+        setResults(start.favorites + start.suggestions, headers: titles.groupStarts)
     }
 
     private static func headers(for results: [SearchResult]) -> [Int: String] {
@@ -176,6 +218,10 @@ final class SearchModel {
 
     // Runs on the main thread: ranking what is already in memory is fast.
     private func updateResults() {
+        if isStart {
+            showStart()
+            return
+        }
         let started = ContinuousClock.now
         let limit = UInt32(Self.maxResults)
         let ranked = if FileSearchSetting.isOn, let index = indexer.index {
@@ -193,7 +239,16 @@ extension SearchResult {
     var pathInFinder: String? {
         switch self {
         case .app(_, let path), .folder(_, let path), .file(_, let path): path
-        case .calculation, .setting: nil
+        case .calculation, .command, .setting: nil
+        }
+    }
+
+    /// What the engine knows it by. Nil for a calculation.
+    var id: String? {
+        switch self {
+        case .app(_, let path), .setting(_, let path), .folder(_, let path), .file(_, let path): path
+        case .command(_, let id): id
+        case .calculation: nil
         }
     }
 }
@@ -204,6 +259,7 @@ private extension SearchResult {
         switch self {
         case .calculation: nil
         case .app: "Apps"
+        case .command: "Commands"
         case .setting: "Settings"
         case .folder: "Folders"
         case .file: "Files"

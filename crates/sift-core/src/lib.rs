@@ -4,13 +4,14 @@
 pub mod calculator;
 mod clipboard;
 mod engine;
+mod favorites;
 mod index;
 mod matching;
 mod paths;
 mod usage;
 
 pub use clipboard::{ClipboardContent, ClipboardEntry, ClipboardHistory, ClipboardSummary, CopiedImage};
-pub use engine::{Engine, Item, SearchResult, SettingsPage};
+pub use engine::{Command, Engine, Item, SearchResult, SettingsPage, Start};
 pub use index::{FileIndex, IndexRules};
 pub use paths::list_path;
 pub use rusqlite::Error as HistoryError;

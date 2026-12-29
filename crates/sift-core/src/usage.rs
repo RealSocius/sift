@@ -142,6 +142,14 @@ impl History {
         self.items.keys().map(String::as_str)
     }
 
+    /// Everything the user has opened, most used first.
+    pub fn most_used(&self, now: i64) -> Vec<&str> {
+        let mut scores: Vec<(f64, &str)> =
+            self.items.iter().map(|(path, usage)| (usage.score_at(now), path.as_str())).collect();
+        scores.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.cmp(b)));
+        scores.into_iter().map(|(_, path)| path).collect()
+    }
+
     /// The path the user clearly prefers for `query`, if there is one.
     pub fn favorite(&self, query: &str, now: i64) -> Option<&str> {
         let choices = self.choices.get(&normalized(query))?;

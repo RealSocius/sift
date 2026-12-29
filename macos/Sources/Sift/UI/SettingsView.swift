@@ -4,6 +4,7 @@ struct SettingsView: View {
     let model: SettingsModel
     @AppStorage(FileSource.key) private var fileSource = FileSource.spotlight
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
+    @AppStorage(SuggestionSetting.key) private var showsSuggestions = true
     @AppStorage(ClipboardSetting.key) private var keepsClipboard = false
 
     var body: some View {
@@ -19,6 +20,10 @@ struct SettingsView: View {
                 ))
             }
             Section("Search") {
+                Toggle(isOn: $showsSuggestions) {
+                    Text("Show favorites and suggestions")
+                    Text("What you open often, before you type. ⇧⌘F makes the selected result a favorite.")
+                }
                 Toggle(isOn: $searchesFiles) {
                     Text("Search files")
                     Text("Find files and folders in your home folder by name.")
@@ -43,7 +48,7 @@ struct SettingsView: View {
                 ClearingRow(
                     title: "Usage history",
                     explanation: "Ranks what you open often higher. It never leaves this Mac.",
-                    warning: "Sift forgets what you open and what you typed to find it. You can’t undo this.",
+                    warning: "Sift forgets what you open and what you typed to find it, but keeps your favorites. You can’t undo this.",
                     clearing: model.usageClearing
                 )
                 ClearingRow(
