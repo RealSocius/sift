@@ -5,9 +5,12 @@ import SwiftUI
 /// A window that takes keyboard input without activating Sift, so the app
 /// underneath stays frontmost.
 class FloatingPanel: NSPanel {
-    init(width: CGFloat, height: CGFloat) {
+    /// The same for all, so that going from one to another feels like one window.
+    static let size = NSSize(width: 760, height: 480)
+
+    init() {
         super.init(
-            contentRect: NSRect(x: 0, y: 0, width: width, height: height),
+            contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -19,6 +22,7 @@ class FloatingPanel: NSPanel {
         hasShadow = true
         hidesOnDeactivate = false
         animationBehavior = .none
+        isMovableByWindowBackground = true
     }
 
     func setContent(_ view: some View) {
@@ -64,10 +68,8 @@ class FloatingPanel: NSPanel {
 
     /// Grows downwards, keeping the search field still.
     func resize(toHeight height: CGFloat) {
-        var newFrame = frame
-        newFrame.origin.y = frame.maxY - height
-        newFrame.size.height = height
-        setFrame(newFrame, display: true)
+        guard frame.height != height else { return }
+        setFrame(NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height), display: true)
     }
 
     /// While an input method is composing, keys belong to it.

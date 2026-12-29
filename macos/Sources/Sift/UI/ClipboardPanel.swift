@@ -3,15 +3,11 @@ import Carbon.HIToolbox
 
 /// The window with what the user copied.
 final class ClipboardPanel: FloatingPanel {
-    /// Wider than the search, to fit the preview.
-    private static let width: CGFloat = 760
-    private static let height: CGFloat = 480
-
     private let model: ClipboardModel
 
     init(model: ClipboardModel) {
         self.model = model
-        super.init(width: Self.width, height: Self.height)
+        super.init()
         setContent(ClipboardView(model: model) { [weak self] in self?.activate(copiesOnly: $0) })
     }
 

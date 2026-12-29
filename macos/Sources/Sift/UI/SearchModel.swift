@@ -41,6 +41,10 @@ final class SearchModel {
         selection = 0
     }
 
+    var selectedResult: SearchResult? {
+        results.indices.contains(selection) ? results[selection] : nil
+    }
+
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
         selection = (selection + offset + results.count) % results.count
@@ -48,8 +52,8 @@ final class SearchModel {
 
     /// Runs the selected result. Returns false if there is none.
     func activateSelection() -> Bool {
-        guard results.indices.contains(selection) else { return false }
-        switch results[selection] {
+        guard let selectedResult else { return false }
+        switch selectedResult {
         case .calculation(let value):
             copy(value)
         case .app(_, let path), .folder(_, let path), .file(_, let path):
@@ -70,7 +74,7 @@ final class SearchModel {
     /// Makes the selected result a favorite, or no longer one. Returns false
     /// if that isn't possible.
     func toggleFavorite() -> Bool {
-        guard results.indices.contains(selection), let id = results[selection].id else { return false }
+        guard let id = selectedResult?.id else { return false }
         do {
             guard try engine.toggleFavorite(id: id) else { return false }
         } catch {
@@ -85,7 +89,7 @@ final class SearchModel {
     /// Selects the item in a Finder window. Returns false if the selected
     /// result isn't one Finder can show.
     func revealSelection() -> Bool {
-        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        guard let path = selectedResult?.pathInFinder else { return false }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         recordUse(path, query: query)
         return true
@@ -93,7 +97,7 @@ final class SearchModel {
 
     /// Returns false if the selected result has no path.
     func copySelectionPath() -> Bool {
-        guard results.indices.contains(selection), let path = results[selection].pathInFinder else { return false }
+        guard let path = selectedResult?.pathInFinder else { return false }
         copy(path)
         recordUse(path, query: query)
         return true
@@ -102,8 +106,8 @@ final class SearchModel {
     /// Fills in the selected name while a path is being typed. Returns false
     /// if there is nothing to fill in.
     func completeSelection() -> Bool {
-        guard TypedPath.expand(query) != nil, results.indices.contains(selection) else { return false }
-        switch results[selection] {
+        guard TypedPath.expand(query) != nil, let selectedResult else { return false }
+        switch selectedResult {
         case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
         case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
         case .calculation, .app, .command, .setting: return false
@@ -135,7 +139,7 @@ final class SearchModel {
     }
 
     /// Nothing is typed yet.
-    private var isStart: Bool {
+    var isStart: Bool {
         query.allSatisfy(\.isWhitespace)
     }
 
@@ -190,7 +194,7 @@ final class SearchModel {
 
     /// Keeps a selection the user has moved on the same item.
     private func keepSelection(during update: () -> Void) {
-        let selected = selection > 0 && results.indices.contains(selection) ? results[selection] : nil
+        let selected = selection > 0 ? selectedResult : nil
         update()
         selection = selected.flatMap { results.firstIndex(of: $0) } ?? 0
     }

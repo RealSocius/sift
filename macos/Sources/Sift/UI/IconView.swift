@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct IconView: View {
+    private static let size: CGFloat = 26
+
     let source: IconSource
 
     var body: some View {
@@ -11,6 +13,6 @@ struct IconView: View {
                 Color.clear
             }
         }
-        .frame(width: IconLoader.size, height: IconLoader.size)
+        .frame(width: Self.size, height: Self.size)
     }
 }

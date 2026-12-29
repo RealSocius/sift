@@ -3,15 +3,13 @@ import Carbon.HIToolbox
 
 /// The window for searching and opening things.
 final class SearchPanel: FloatingPanel {
-    private static let width: CGFloat = 640
-
     private let model: SearchModel
 
     init(model: SearchModel) {
         self.model = model
-        super.init(width: Self.width, height: SearchView.height(rows: 0, headers: 0))
+        super.init()
         setContent(SearchView(model: model) { [weak self] in self?.activate(inFinder: $0) })
-        model.onResultsChanged = { [weak self] in self?.fitToResults() }
+        model.onResultsChanged = { [weak self] in self?.fitToContent() }
     }
 
     override func show() {
@@ -47,7 +45,7 @@ final class SearchPanel: FloatingPanel {
         if inFinder ? model.revealSelection() : model.activateSelection() { hide() }
     }
 
-    private func fitToResults() {
-        resize(toHeight: SearchView.height(rows: model.results.count, headers: model.headers.count))
+    private func fitToContent() {
+        resize(toHeight: SearchView.height(for: model, atMost: Self.size.height))
     }
 }
