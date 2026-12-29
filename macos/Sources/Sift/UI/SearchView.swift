@@ -62,16 +62,12 @@ private struct ResultRow: View {
                 Spacer()
                 hint("Copy")
             case .app(let name, let path):
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
+                IconView(source: .file(path))
                 Text(name)
                 Spacer()
                 fileHint
             case .setting(let name, let path):
-                Image(nsImage: SettingsPages.icon(path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
+                IconView(source: .settingsPage(path))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name)
                     Text("System Settings")
@@ -81,9 +77,7 @@ private struct ResultRow: View {
                 Spacer()
                 hint("Open")
             case .folder(let name, let path), .file(let name, let path):
-                Image(nsImage: NSWorkspace.shared.icon(forFile: path))
-                    .resizable()
-                    .frame(width: 32, height: 32)
+                IconView(source: .file(path))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name)
                     Text(folder(of: path))

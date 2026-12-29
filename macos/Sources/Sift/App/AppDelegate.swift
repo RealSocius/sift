@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let apps = AppDiscovery.installedApps()
             engine.setApps(apps: apps)
             logger.info("Indexed \(apps.count) apps")
+            DispatchQueue.main.async {
+                IconLoader.shared.reset()
+                IconLoader.shared.prepare(apps.map { .file($0.path) })
+            }
         }
         // Watches before the first scan, so no change falls in between.
         appWatcher = FolderWatcher(folders: AppDiscovery.folders, queue: scanQueue) { _, _ in scan() }
