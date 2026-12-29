@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, index::FileIndex, matching::{is_confident, is_exact, Query}, usage::History,
+    calculator, favorites::Favorites, index::FileIndex, matching::{file_score, fold, is_confident, is_exact, FileGuess, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -197,6 +197,7 @@ impl Engine {
         });
 
         let mut query = Query::new(input);
+        let typed = fold(input.trim());
         let mut apps = Vec::new();
         for app in &self.apps {
             if let Some(score) = score_app(&mut query, app) {
@@ -221,14 +222,17 @@ impl Engine {
             })
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
-        let mut folders = Vec::new();
-        let mut documents = Vec::new();
-        for file in files {
-            if let Some(score) = query.score_file(&file.name) {
-                let group = if file.is_folder { &mut folders } else { &mut documents };
-                group.push((score + self.history.boost(&file.path, now), file));
-            }
-        }
+        let found = self.score_files(files, now, |name| file_score(&typed, name));
+        // Guesses only help if nothing else fits.
+        let is_sure = calculation.is_some()
+            || !settings.is_empty()
+            || !commands.is_empty()
+            || apps.iter().any(|(score, _)| is_confident(*score));
+        let found = match FileGuess::new(&typed) {
+            Some(mut guess) if found.is_empty() && !is_sure => self.score_files(files, now, |name| guess.score(name)),
+            _ => found,
+        };
+        let (mut folders, mut documents): (Vec<_>, Vec<_>) = found.into_iter().partition(|(_, file)| file.is_folder);
         for group in [&mut apps, &mut folders, &mut documents] {
             sort(group);
         }
@@ -287,6 +291,16 @@ impl Engine {
             results.sort_by_key(|result| discriminant(result) != group);
         }
         calculation.into_iter().chain(results).collect()
+    }
+
+    /// `score` gets names prepared for matching.
+    fn score_files<'a>(
+        &self, files: &'a [Item], now: i64, mut score: impl FnMut(&str) -> Option<f64>,
+    ) -> Vec<(f64, &'a Item)> {
+        files
+            .iter()
+            .filter_map(|file| Some((score(&fold(&file.name))? + self.history.boost(&file.path, now), file)))
+            .collect()
     }
 }
 
