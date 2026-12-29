@@ -142,13 +142,18 @@ impl FileIndex {
     /// Reads folders again in which something changed. With `is_deep`, also
     /// everything below them.
     pub fn update(&self, paths: &[String], is_deep: bool) {
+        let mut scanned: Vec<&str> = Vec::new();
         for path in paths.iter().map(|path| path.trim_end_matches(SEPARATOR)).collect::<BTreeSet<_>>() {
+            if scanned.iter().any(|folder| below(path, folder).is_some()) {
+                continue;
+            }
             let known: Option<HashSet<(String, bool)>> = self.with_folder(path, |folder| {
                 (!folder.is_closed).then(|| folder.folders.iter().map(Folder::key).collect())
             }).flatten();
             // Unknown folders are left out, or new: then their parent changed too.
             let Some(known) = known else { continue };
             if is_deep {
+                scanned.push(path);
                 let name = path.rsplit(SEPARATOR).next().unwrap_or_default();
                 let scanned = Folder::scan(path, name, &self.rules);
                 self.change_folder(path, |folder| {
