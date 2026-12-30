@@ -39,7 +39,7 @@ struct GeneralSettings: View {
         } label: {
             Text("Sift \(version)")
             switch model.updater.state {
-            case .idle: Text("Sift goes online only when you check.")
+            case .idle: Text("Besides Quick AI, Sift goes online only when you check.")
             case .checking: Text("Checking GitHub…")
             case .upToDate: Text("You have the latest version.")
             case .available: Text("Sift will restart.")

@@ -12,6 +12,7 @@ final class SettingsTabs: NSTabViewController {
         preferredContentSize = Self.size
         add(GeneralSettings(model: model), title: "General", symbol: "gearshape")
         add(SearchSettings(model: model), title: "Search", symbol: "magnifyingglass")
+        add(QuickAISettings(), title: "Quick AI", symbol: "sparkles")
         add(ClipboardSettings(model: model), title: "Clipboard", symbol: "clipboard")
     }
 

@@ -6,8 +6,10 @@ struct SearchView: View {
     private static let listPadding: CGFloat = 8
 
     @Bindable var model: SearchModel
+    @Bindable var answers: AnswerModel
     let onPerform: (SearchAction) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
+    @AppStorage(QuickAISetting.key) private var hasQuickAI = true
 
     /// Small before the user types, then always the same, so that it stays still.
     static func height(for model: SearchModel, atMost maximum: CGFloat) -> CGFloat {
@@ -19,13 +21,17 @@ struct SearchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // One field for both, so that it keeps the keyboard.
             PanelSearchField(
-                prompt: searchesFiles ? "Search apps and files, or calculate" : "Search apps or calculate",
-                text: $model.query, isSearching: model.isSearching
+                symbol: answers.isOpen ? "sparkles" : "magnifyingglass", prompt: prompt,
+                text: answers.isOpen ? $answers.draft : $model.query, isSearching: !answers.isOpen && model.isSearching
             )
-            if !model.isStart || !model.results.isEmpty {
+            if answers.isOpen {
+                AnswerView(model: answers)
+                answerFooter
+            } else if !model.isStart || !model.results.isEmpty {
                 if model.results.isEmpty {
-                    Text(model.isSearching ? "" : "No results")
+                    Text(model.isSearching ? "" : canAsk ? "No results. Press ⇥ to ask Claude." : "No results")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -35,9 +41,35 @@ struct SearchView: View {
             }
         }
         .panelBackground()
+        .onChange(of: model.query) { _, query in answers.queryChanged(query) }
         .overlay(alignment: .bottomTrailing) {
             if let selectedAction = model.selectedAction {
                 ActionMenu(actions: model.actions, selection: selectedAction, onPerform: onPerform)
+            }
+        }
+    }
+
+    private var prompt: String {
+        if answers.isOpen { return "Ask a follow-up" }
+        return switch (searchesFiles, hasQuickAI) {
+        case (true, true): "Search apps and files, calculate, or ask"
+        case (true, false): "Search apps and files, or calculate"
+        case (false, true): "Search apps, calculate, or ask"
+        case (false, false): "Search apps or calculate"
+        }
+    }
+
+    private var canAsk: Bool { hasQuickAI && AnswerModel.canAsk(model.query) }
+
+    private var answerFooter: some View {
+        PanelFooter {
+            Text(answers.source)
+        } keys: {
+            KeyHint(action: "Back", keys: "esc")
+            if !answers.draft.isEmpty {
+                KeyHint(action: "Ask")
+            } else if !answers.isAnswering, answers.turns.last?.answer.isEmpty == false {
+                KeyHint(action: "Copy")
             }
         }
     }
@@ -72,6 +104,7 @@ struct SearchView: View {
         PanelFooter {
             Text(model.isIndexing ? "Reading your files. Until then, searching takes longer." : "Sift")
         } keys: {
+            if canAsk { KeyHint(action: "Ask Claude", keys: "⇥") }
             if let selected = model.selectedResult {
                 if let id = selected.id {
                     KeyHint(
