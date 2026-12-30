@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, git::Checkout, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -11,6 +11,8 @@ pub struct Item {
     pub name: String,
     pub path: String,
     pub is_folder: bool,
+    /// Where it belongs if it is in a Git repository.
+    pub checkout: Option<Checkout>,
 }
 
 /// A page of the system's settings.
@@ -151,14 +153,14 @@ impl Engine {
             // Not in `apps` until the first scan is done.
             "app" if is_directory => {
                 let name = name.trim_end_matches(".app").to_owned();
-                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false } });
+                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false, checkout: None } });
             }
             // A page of the settings. Its name isn't known until those are read.
             "appex" if is_directory => return None,
             _ => {}
         }
         let is_folder = is_directory && !self.packages.contains(extension);
-        let item = Item { name, path: id.to_owned(), is_folder };
+        let item = Item { name, path: id.to_owned(), is_folder, checkout: Checkout::containing(path) };
         Some(if is_folder { SearchResult::Folder { folder: item } } else { SearchResult::File { file: item } })
     }
 
@@ -379,7 +381,7 @@ mod tests {
     use crate::index::tests::Disk;
 
     fn item(name: &str, path: &str) -> Item {
-        Item { name: name.into(), path: path.into(), is_folder: false }
+        Item { name: name.into(), path: path.into(), is_folder: false, checkout: None }
     }
 
     fn folder(name: &str, path: &str) -> Item {
@@ -652,7 +654,7 @@ mod tests {
 
     #[test]
     fn typos_lead_vague_matches() {
-        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder };
+        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder, checkout: None };
         let files = [item("retry-failed-messenger-messages", true), item("README.md", false)];
         let mut engine = Engine::default();
         let paths = |engine: &Engine, files: &[Item]| -> Vec<String> {

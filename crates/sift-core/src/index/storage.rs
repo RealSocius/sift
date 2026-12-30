@@ -10,13 +10,16 @@ use std::{
     path::Path,
 };
 
+use crate::git::Checkout;
+
 use super::{Folder, IndexRules, Names, Root};
 
 /// Change it with the format.
-const FORMAT: &str = "sift-index-1";
+const FORMAT: &str = "sift-index-2";
 
 const CLOSED: u8 = 1;
 const UNREADABLE: u8 = 2;
+const CHECKOUT: u8 = 4;
 
 /// Replaces the file at once, so it is never half written. Only the user can
 /// read it.
@@ -61,7 +64,16 @@ fn header(roots: &[Root], rules: &IndexRules) -> String {
 
 fn write_folder(bytes: &mut Vec<u8>, folder: &Folder) {
     write_text(bytes, &folder.name);
-    bytes.push(u8::from(folder.is_closed) * CLOSED + u8::from(folder.is_unreadable) * UNREADABLE);
+    let checkout = folder.checkout.as_deref();
+    bytes.push(
+        u8::from(folder.is_closed) * CLOSED
+            + u8::from(folder.is_unreadable) * UNREADABLE
+            + u8::from(checkout.is_some()) * CHECKOUT,
+    );
+    if let Some(Checkout { repository, worktree, root }) = checkout {
+        // No worktree has an empty name.
+        [repository, worktree.as_deref().unwrap_or_default(), root].into_iter().for_each(|text| write_text(bytes, text));
+    }
     write_text(bytes, &folder.files.original);
     write_number(bytes, folder.folders.len());
     folder.folders.iter().for_each(|child| write_folder(bytes, child));
@@ -70,6 +82,7 @@ fn write_folder(bytes: &mut Vec<u8>, folder: &Folder) {
 fn read_folder(rest: &mut &[u8]) -> io::Result<Folder> {
     let name = read_text(rest)?;
     let flags = take(rest, 1)?[0];
+    let checkout = if flags & CHECKOUT != 0 { Some(Box::new(read_checkout(rest)?)) } else { None };
     let files = Names::joined(read_text(rest)?.to_owned());
     let count = read_number(rest)?;
     Ok(Folder {
@@ -77,8 +90,15 @@ fn read_folder(rest: &mut &[u8]) -> io::Result<Folder> {
         folders: (0..count).map(|_| read_folder(rest)).collect::<io::Result<_>>()?,
         is_closed: flags & CLOSED != 0,
         is_unreadable: flags & UNREADABLE != 0,
+        checkout,
         ..Folder::empty(name)
     })
+}
+
+fn read_checkout(rest: &mut &[u8]) -> io::Result<Checkout> {
+    let repository = read_text(rest)?.to_owned();
+    let worktree = Some(read_text(rest)?.to_owned()).filter(|name| !name.is_empty());
+    Ok(Checkout { repository, worktree, root: read_text(rest)?.to_owned() })
 }
 
 fn write_text(bytes: &mut Vec<u8>, text: &str) {

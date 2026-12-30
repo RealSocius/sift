@@ -38,8 +38,8 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
         case .app(let name, let path): print("app\t\(name)\t\(path)")
         case .command(let name, let id): print("command\t\(name)\t\(id)")
         case .setting(let name, let path): print("setting\t\(name)\t\(path)")
-        case .folder(let name, let path): print("folder\t\(name)\t\(path)")
-        case .file(let name, let path): print("file\t\(name)\t\(path)")
+        case .folder(let name, let path, _): print("folder\t\(name)\t\(path)")
+        case .file(let name, let path, _): print("file\t\(name)\t\(path)")
         }
     }
     print("\(apps.count) apps in \(discovery), \(pages.count) settings in \(settings), \(files.count) files in \(spotlight), ranking \(search)")
