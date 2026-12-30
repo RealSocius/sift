@@ -22,10 +22,12 @@ pub struct SettingsPage {
     pub path: String,
 }
 
-/// Something the launcher itself can do.
+/// Something the launcher itself or a plugin can do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Command {
     pub name: String,
+    /// What else finds it, such as the name of its plugin.
+    pub other_names: Vec<String>,
     pub id: String,
 }
 
@@ -208,7 +210,9 @@ impl Engine {
             .commands
             .iter()
             .filter_map(|command| {
-                Some((query.score_setting(&command.name)? + self.history.boost(&command.id, now), command))
+                let names = std::iter::once(&command.name).chain(&command.other_names);
+                let score = names.filter_map(|name| query.score_setting(name)).max_by(f64::total_cmp)?;
+                Some((score + self.history.boost(&command.id, now), command))
             })
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
@@ -262,7 +266,7 @@ impl Engine {
         const MAX_SETTINGS: usize = 2;
         settings.truncate(MAX_SETTINGS.min(limit));
         let limit = limit - settings.len();
-        const MAX_COMMANDS: usize = 3;
+        const MAX_COMMANDS: usize = 6;
         commands.truncate(MAX_COMMANDS.min(limit));
         let limit = limit - commands.len();
         let [app_count, folder_count, file_count] =
@@ -552,7 +556,16 @@ mod tests {
     }
 
     fn clipboard_command() -> Command {
-        Command { name: "Clipboard History".into(), id: "sift:clipboard-history".into() }
+        Command { name: "Clipboard History".into(), other_names: vec![], id: "sift:clipboard-history".into() }
+    }
+
+    #[test]
+    fn finds_commands_by_plugin() {
+        let mut engine = engine(&["Safari"]);
+        let builds = Command { name: "Running Builds".into(), other_names: vec!["Pipelines".into()], id: "b".into() };
+        engine.set_commands(vec![clipboard_command(), builds]);
+        assert_eq!(listed(&engine, "pipe", &[], 9), ["command Running Builds"]);
+        assert_eq!(listed(&engine, "builds", &[], 9), ["command Running Builds"]);
     }
 
     #[test]
