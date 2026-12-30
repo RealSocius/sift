@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct IconView: View {
-    private static let size: CGFloat = 26
+    static let size: CGFloat = 30
 
     let source: IconSource
 

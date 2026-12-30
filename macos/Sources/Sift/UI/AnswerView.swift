@@ -13,9 +13,10 @@ struct AnswerView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 18)
+                .padding(.horizontal, PanelLayout.contentInset)
+                .padding(.vertical, 12)
             }
+            .fadingBottomEdge()
             // The new question goes to the top, with room for its answer below.
             .onChange(of: model.turns.count) {
                 if let last = model.turns.last { proxy.scrollTo(last.id, anchor: .top) }

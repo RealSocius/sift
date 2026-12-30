@@ -12,7 +12,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
-  <img src="docs/images/search-light.png" width="640" alt="Sift showing apps, files, and folders that match “cal”">
+  <img src="docs/images/search-light.png" width="700" alt="Sift showing apps, files, and folders that match “cal”">
 </picture>
 
 </div>
@@ -27,8 +27,9 @@
 - **Answers questions.** Type one, press <kbd>⇥</kbd>, and Claude answers right there, through Claude Code or your own API key.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
+- **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
-- **Stays private.** No Sift account, no tracking. Sift goes online only when you ask Claude something or check for updates.
+- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something or check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
 Sift is in early development.
@@ -103,7 +104,7 @@ Before you type, Sift shows your favorites and the last three things you opened 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
-  <img src="docs/images/start-light.png" width="640" alt="Sift showing two favorites and three recent apps before anything is typed">
+  <img src="docs/images/start-light.png" width="700" alt="Sift showing two favorites and three recent apps before anything is typed">
 </picture>
 
 ### Quick AI
@@ -134,7 +135,7 @@ Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <k
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/clipboard-dark.png">
-  <img src="docs/images/clipboard-light.png" width="640" alt="The clipboard history with a list of entries and a preview of the selected one">
+  <img src="docs/images/clipboard-light.png" width="700" alt="The clipboard history with a list of entries and a preview of the selected one">
 </picture>
 
 | Press | To |
@@ -147,9 +148,20 @@ If macOS asks whether Sift may read the clipboard, allow it permanently in Syste
 
 To paste, Sift needs Accessibility access, which you can allow at the bottom of the clipboard history or in the settings. If pasting stops working after an update, remove Sift from the list in System Settings → Privacy & Security → Accessibility, then allow it again. macOS may treat the update as a different app, because Sift isn't signed with an Apple developer certificate.
 
+### Plugins
+
+A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json` and a program in any language. Turn on **Allow plugins** in the settings, then search for its commands by their name or the plugin's. [How to write one](docs/plugins.md).
+
+Plugins are programs like any other: they can read your files and go online. Only add those you trust. They don't get the access you gave Sift itself, such as Full Disk Access.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plugin-dark.png">
+  <img src="docs/images/plugin-light.png" width="640" alt="An example plugin that lists code reviews with their state">
+</picture>
+
 ### Settings
 
-In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass.
+In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass. You can hide that icon in the settings; then quit Sift there too.
 
 ## FAQ
 
@@ -173,15 +185,17 @@ Sift also ignores everything you copy in the apps under **Ignored apps** in the 
 
 Sift also keeps the names of your files and folders, but not their contents, in `files.index` in the same folder, so that searching is fast right after it starts. Only your user account can read the file, and Time Machine doesn't back it up. Sift deletes it when you turn off file search or set **File index** to **Spotlight**.
 
+Plugins can keep data in `plugins` in the same folder. What they store there is up to them.
+
 ### What does Quick AI send?
 
-Your question, the earlier ones in the same conversation, and today's date, to Anthropic, when you press <kbd>⇥</kbd> or <kbd>↩</kbd>. Nothing is sent as you type, but Sift may already start Claude Code in the background once you've typed two words, so that the answer comes sooner. That can contact Anthropic, without your question. Claude can't see or change your files. Sift forgets a conversation when you close it, or three minutes after you click away.
+Your question, the earlier ones in the same conversation with their answers, and today's date, to Anthropic, when you press <kbd>⇥</kbd> or <kbd>↩</kbd>. Nothing is sent as you type, but Sift may already start Claude Code in the background once you've typed two words, so that the answer comes sooner. That can contact Anthropic, without your question. Claude can't see or change your files, and Claude Code doesn't get the access you gave Sift, such as Full Disk Access. Sift forgets a conversation when you close it, or three minutes after you click away.
 
-If you added an API key, it stays in your keychain until you remove it in the settings, so do that before you uninstall Sift.
+If you added an API key, it stays in your keychain until you remove it in the settings, so do that before you uninstall Sift. After an update, macOS may ask whether Sift may still use it.
 
 ### How do I uninstall it?
 
-Turn off **Launch at login** in the settings, quit Sift from the menu bar, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
+Turn off **Launch at login** in the settings, quit Sift from the menu bar or its settings, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
 
 ## How it works
 
@@ -228,9 +242,10 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Favorites and recent items
 - [x] Fuzzy file search
 - [x] Quick answers from Claude
+- [x] Plugins
 - [ ] Notarized download
 
-Not planned: plugins, snippets, sync, or other platforms.
+Not planned: snippets, sync, or other platforms.
 
 ## License
 

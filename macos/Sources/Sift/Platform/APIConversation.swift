@@ -39,8 +39,9 @@ final class APIConversation: Conversation {
                     if let problem = MessageStream.problem(event) { throw AnswerError(message: problem) }
                 }
                 try Task.checkCancellation()
-                // Only what was answered, so that a failed question can be asked again.
-                self?.messages = messages + [["role": "assistant", "content": answer]]
+                // Only what was answered, so that a failed question can be asked
+                // again. The API also refuses messages without text.
+                if !answer.isEmpty { self?.messages = messages + [["role": "assistant", "content": answer]] }
                 onEvent(.finished)
             } catch {
                 guard !Task.isCancelled else { return }

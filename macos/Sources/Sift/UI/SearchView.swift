@@ -3,8 +3,6 @@ import SiftBridge
 import SwiftUI
 
 struct SearchView: View {
-    private static let listPadding: CGFloat = 8
-
     @Bindable var model: SearchModel
     @Bindable var answers: AnswerModel
     let onPerform: (SearchAction) -> Void
@@ -16,7 +14,7 @@ struct SearchView: View {
         guard model.isStart, model.selectedAction == nil else { return maximum }
         guard !model.results.isEmpty else { return PanelSearchField.height }
         let rows = CGFloat(model.results.count) * ResultRow.height + CGFloat(model.headers.count) * GroupHeader.height
-        return min(PanelSearchField.height + rows + listPadding * 2 + PanelLayout.footerHeight, maximum)
+        return min(PanelSearchField.height + rows + PanelLayout.listInset + PanelLayout.footerHeight, maximum)
     }
 
     var body: some View {
@@ -44,7 +42,10 @@ struct SearchView: View {
         .onChange(of: model.query) { _, query in answers.queryChanged(query) }
         .overlay(alignment: .bottomTrailing) {
             if let selectedAction = model.selectedAction {
-                ActionMenu(actions: model.actions, selection: selectedAction, onPerform: onPerform)
+                ActionMenu(
+                    entries: model.actions.map { ActionMenu.Entry(title: $0.title, keys: $0.keys) },
+                    selection: selectedAction, onPerform: { onPerform(model.actions[$0]) }
+                )
             }
         }
     }
@@ -83,8 +84,10 @@ struct SearchView: View {
                         VStack(spacing: 0) {
                             if let title = model.headers[index] { GroupHeader(title: title) }
                             ResultRow(
-                                result: result, isSelected: index == model.selection,
-                                isFavorite: result.id.map(model.favorites.contains) ?? false
+                                result: result, command: command(for: result), isSelected: index == model.selection,
+                                isFavorite: result.id.map(model.favorites.contains) ?? false,
+                                // Otherwise the title of its group says it.
+                                showsKind: model.headers.isEmpty || model.isStart
                             )
                             .onTapGesture {
                                 model.selection = index
@@ -93,9 +96,10 @@ struct SearchView: View {
                         }
                     }
                 }
-                .padding(Self.listPadding)
+                .padding(.horizontal, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
             .onChange(of: model.selection) { _, selection in proxy.scrollTo(selection) }
         }
     }
@@ -116,22 +120,30 @@ struct SearchView: View {
             }
         }
     }
+
+    private func command(for result: SearchResult) -> LauncherCommand? {
+        guard case .command(_, let id) = result else { return nil }
+        return model.command(id: id)
+    }
 }
 
 private struct ResultRow: View {
-    static let height: CGFloat = 40
+    static let height: CGFloat = 46
 
     let result: SearchResult
+    /// Nil for everything else.
+    let command: LauncherCommand?
     let isSelected: Bool
     let isFavorite: Bool
+    let showsKind: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             icon
-            Text(result.title).font(.system(size: 13, weight: .medium))
+            Text(result.title).font(.system(size: 15, weight: .medium))
             if let detail {
                 Text(detail)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .truncationMode(.middle)
                     .layoutPriority(-1)  // The name matters more.
@@ -143,9 +155,11 @@ private struct ResultRow: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityLabel("Favorite")
             }
-            Text(result.kind)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            if showsKind {
+                Text(result.kind)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
         }
         .lineLimit(1)
         .frame(height: Self.height)
@@ -158,14 +172,18 @@ private struct ResultRow: View {
         case .calculation: SymbolIcon(symbol: "equal", color: .orange)
         case .app(_, let path), .folder(_, let path), .file(_, let path): IconView(source: .file(path))
         case .setting(_, let path): IconView(source: .settingsPage(path))
-        case .command(_, let id): SymbolIcon(symbol: BuiltInCommand(rawValue: id)?.symbol ?? "questionmark", color: .red)
+        case .command:
+            if let command {
+                SymbolIcon(symbol: command.symbol, color: command.pluginName == nil ? .red : .indigo)
+            }
         }
     }
 
     /// Tells apart results that share a name.
     private var detail: String? {
         switch result {
-        case .calculation, .app, .command, .setting: nil
+        case .calculation, .app, .setting: nil
+        case .command: command?.pluginName
         case .folder(_, let path), .file(_, let path):
             ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
         }

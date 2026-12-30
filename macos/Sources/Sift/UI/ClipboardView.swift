@@ -3,7 +3,7 @@ import SiftBridge
 import SwiftUI
 
 struct ClipboardView: View {
-    private static let listWidth: CGFloat = 290
+    private static let listWidth: CGFloat = 310
 
     @Bindable var model: ClipboardModel
     /// With whether to copy the entry instead of pasting it.
@@ -25,8 +25,10 @@ struct ClipboardView: View {
             } else {
                 HStack(spacing: 0) {
                     list.frame(width: Self.listWidth)
-                    Divider()
                     preview
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: PanelLayout.rowCornerRadius))
+                        .padding(.trailing, PanelLayout.listInset)
                 }
                 footer
             }
@@ -51,9 +53,10 @@ struct ClipboardView: View {
                         }
                     }
                 }
-                .padding(8)
+                .padding(.horizontal, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
             .onChange(of: model.selection) { _, selection in
                 guard model.entries.indices.contains(selection) else { return }
                 proxy.scrollTo(model.entries[selection].id)
@@ -111,8 +114,8 @@ private struct ClipboardRow: View {
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .font(.system(size: 13))
-        .frame(height: 34)
+        .font(.system(size: 14))
+        .frame(height: 38)
         .panelRow(isSelected: isSelected)
     }
 

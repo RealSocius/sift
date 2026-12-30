@@ -62,6 +62,10 @@ cp macos/Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cp scripts/install.sh "$app/Contents/Resources/install.sh"  # For updates.
 # The hardened runtime keeps other programs from loading code into Sift and
 # using its access to files.
+# SwiftPM marks the app as built with the SDK of the oldest macOS it runs on, and
+# then newer versions give it their old look.
+xcrun vtool -set-build-version macos 14.0 "$(xcrun --show-sdk-version)" -replace \
+    -output "$app/Contents/MacOS/Sift" "$app/Contents/MacOS/Sift"
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$app"
 echo "Built $app"
 

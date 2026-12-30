@@ -74,8 +74,7 @@ final class AnswerModel {
     /// Returns false if there is no answer yet.
     func copyAnswer() -> Bool {
         guard let answer = turns.last?.answer, !answer.isEmpty else { return false }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(answer, forType: .string)
+        NSPasteboard.general.replaceContents(with: answer)
         return true
     }
 

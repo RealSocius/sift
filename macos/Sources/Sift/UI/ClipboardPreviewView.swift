@@ -8,7 +8,6 @@ struct ClipboardPreviewView: View {
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            Divider()
             facts
         }
     }
@@ -19,9 +18,9 @@ struct ClipboardPreviewView: View {
         case .text(let text):
             ScrollView {
                 Text(text)
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 13, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
+                    .padding(16)
             }
             .id(preview.id)  // Starts at the top again for each entry.
         case .image(let image):
@@ -31,7 +30,7 @@ struct ClipboardPreviewView: View {
                 .frame(maxWidth: image.size.width, maxHeight: image.size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(14)
+                .padding(16)
                 .accessibilityLabel("Copied image")
         }
     }
@@ -39,9 +38,9 @@ struct ClipboardPreviewView: View {
     private var facts: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Information")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.secondary)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
                 .accessibilityAddTraits(.isHeader)
             ForEach(preview.facts) { fact in
                 HStack {
@@ -50,12 +49,11 @@ struct ClipboardPreviewView: View {
                     Text(fact.value).lineLimit(1)
                 }
                 .font(.system(size: 12))
-                .padding(.vertical, 5)
-                .overlay(alignment: .top) { Divider() }
+                .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
     }
 }

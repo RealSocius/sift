@@ -4,9 +4,19 @@ import Foundation
 /// it takes about half a second, so it helps to do that while the user types.
 final class ClaudeCodeConversation: Conversation {
     private let model: AnswerModelChoice
-    private var process: Process?
+    private var process: ConfinedProcess?
     private var input: FileHandle?
+    /// Only read while something holds on to it.
+    private var output: FileHandle?
     private var onEvent: ((AnswerEvent) -> Void)?
+    /// What was answered so far, for a new process if this one ends.
+    private var exchanges: [(question: String, answer: String)] = []
+    private var question = ""
+    private var answer = ""
+    /// Whether the process doesn't know `exchanges` yet.
+    private var needsHistory = false
+    /// Whether it ended before anyone asked, so getting ready again is no use.
+    private var endedUnasked = false
 
     init(model: AnswerModelChoice) {
         self.model = model
@@ -22,6 +32,11 @@ final class ClaudeCodeConversation: Conversation {
     }
 
     func prepare() {
+        guard !endedUnasked else { return }
+        startIfNeeded()
+    }
+
+    private func startIfNeeded() {
         guard process == nil, let command = Self.findCommand() else { return }
         do {
             try start(command)
@@ -31,7 +46,7 @@ final class ClaudeCodeConversation: Conversation {
     }
 
     func ask(_ question: String, onEvent: @escaping (AnswerEvent) -> Void) {
-        prepare()
+        startIfNeeded()
         guard let input else {
             onEvent(.failed(Self.findCommand() == nil
                 ? "Claude Code isn’t installed. Install it, or use your own API key in Sift’s settings."
@@ -39,12 +54,15 @@ final class ClaudeCodeConversation: Conversation {
             return
         }
         self.onEvent = onEvent
+        self.question = question
+        answer = ""
         do {
             var line = try JSONSerialization.data(withJSONObject: [
-                "type": "user", "message": ["role": "user", "content": question],
+                "type": "user", "message": ["role": "user", "content": needsHistory ? withHistory(question) : question],
             ])
             line.append(UInt8(ascii: "\n"))
             try input.write(contentsOf: line)
+            needsHistory = false
         } catch {
             finish(.failed("Claude Code stopped unexpectedly."))
             stop()
@@ -57,32 +75,32 @@ final class ClaudeCodeConversation: Conversation {
     }
 
     private func start(_ command: URL) throws {
-        let process = Process()
-        process.executableURL = command
-        // No tools, settings, plugins, or instructions of the user: faster, and
-        // a question can never touch a file.
-        process.arguments = [
+        let arguments = [
+            command.path,
+            // No tools, settings, plugins, or instructions of the user: faster,
+            // and a question can never touch a file.
             "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages",
             "--verbose", "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--setting-sources", "",
             "--tools", "", "--model", model.rawValue, "--effort", "low", "--system-prompt", Conversations.instructions,
         ]
-        process.currentDirectoryURL = FileManager.default.temporaryDirectory
         var environment = ProcessInfo.processInfo.environment
         // Installed through npm, `claude` needs `node` from beside it.
         environment["PATH"] = command.deletingLastPathComponent().path + ":/usr/bin:/bin:/usr/sbin:/sbin"
         environment["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] = "1"
         environment["DISABLE_AUTOUPDATER"] = "1"
-        process.environment = environment
 
-        let input = Pipe(), output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        // Otherwise writing to a process that has quit would end Sift too.
-        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        // Any program can replace the command, so it must not get Sift's access.
+        let process = ConfinedProcess()
+        let (input, output) = try process.open(
+            arguments, in: FileManager.default.temporaryDirectory, environment: environment
+        )
+        self.process = process
+        self.input = input
+        self.output = output
+        needsHistory = !exchanges.isEmpty
 
         var lines = LineBuffer()
-        output.fileHandleForReading.readabilityHandler = { [weak self, weak process] handle in
+        output.readabilityHandler = { [weak self, weak process] handle in
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
             let events = lines.append(data).compactMap(Self.event)
@@ -91,26 +109,37 @@ final class ClaudeCodeConversation: Conversation {
                 guard let self, let process, self.process === process else { return }
                 events.forEach(self.finish)
                 if data.isEmpty {
+                    self.endedUnasked = self.onEvent == nil
                     self.finish(.failed("Claude Code stopped unexpectedly."))
                     self.stop()
                 }
             }
         }
-        try process.run()
-        self.process = process
-        self.input = input.fileHandleForWriting
+    }
+
+    private func withHistory(_ question: String) -> String {
+        let earlier = exchanges.map { "I asked: \($0.question)\nYou answered: \($0.answer)" }
+        return "Earlier in this conversation:\n\n\(earlier.joined(separator: "\n\n"))\n\nMy next question: \(question)"
     }
 
     private func finish(_ event: AnswerEvent) {
         let onEvent = onEvent
-        if case .text = event {} else { self.onEvent = nil }
+        switch event {
+        case .text(let text): answer += text
+        case .finished:
+            if onEvent != nil, !answer.isEmpty { exchanges.append((question, answer)) }
+            self.onEvent = nil
+        case .failed: self.onEvent = nil
+        }
         onEvent?(event)
     }
 
     private func stop() {
         try? input?.close()
-        process?.terminate()
+        output?.readabilityHandler = nil
+        process?.cancel()
         input = nil
+        output = nil
         process = nil
     }
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// underneath stays frontmost.
 class FloatingPanel: NSPanel {
     /// The same for all, so that going from one to another feels like one window.
-    static let size = NSSize(width: 760, height: 480)
+    static let size = NSSize(width: 780, height: 540)
 
     init() {
         super.init(
@@ -48,10 +48,12 @@ class FloatingPanel: NSPanel {
         orderOut(nil)
     }
 
-    /// Clicking elsewhere dismisses the panel.
+    /// Whether clicking elsewhere dismisses the panel.
+    var hidesWhenInactive: Bool { true }
+
     override func resignKey() {
         super.resignKey()
-        hide()
+        if hidesWhenInactive { hide() }
     }
 
     /// Handles navigation before the text field sees it.
