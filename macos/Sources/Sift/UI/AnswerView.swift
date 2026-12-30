@@ -9,7 +9,7 @@ struct AnswerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ForEach(model.turns) { turn in
-                        TurnView(turn: turn, isAnswering: model.isAnswering && turn.id == model.turns.last?.id)
+                        TurnView(turn: turn)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -28,7 +28,6 @@ struct AnswerView: View {
 
 private struct TurnView: View {
     let turn: AnswerTurn
-    let isAnswering: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -36,11 +35,6 @@ private struct TurnView: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
-            if turn.answer.isEmpty, isAnswering {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Waiting for the answer")
-            }
             ForEach(Array(AnswerBlock.blocks(in: turn.answer).enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .text(let text): Text(text).lineSpacing(4)
