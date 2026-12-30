@@ -20,14 +20,16 @@ final class SettingsModel {
     let indexer: FileIndexer
     let clipboard: ClipboardRecorder
     let plugins: PluginLibrary
+    let menuBarSettingChanged: () -> Void
 
     init(
         engine: SiftEngine, indexer: FileIndexer, clipboard: ClipboardRecorder, plugins: PluginLibrary,
-        register: @escaping (ShortcutAction, Shortcut?) -> Bool
+        register: @escaping (ShortcutAction, Shortcut?) -> Bool, onMenuBarChanged: @escaping () -> Void
     ) {
         self.indexer = indexer
         self.clipboard = clipboard
         self.plugins = plugins
+        menuBarSettingChanged = onMenuBarChanged
         searchShortcut = ShortcutRecorder(action: .search) { register(.search, $0) }
         clipboardShortcut = ShortcutRecorder(action: .clipboard) { register(.clipboard, $0) }
         usageClearing = HistoryClearing { try engine.clearHistory() }
