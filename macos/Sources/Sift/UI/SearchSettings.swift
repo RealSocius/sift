@@ -5,6 +5,9 @@ struct SearchSettings: View {
     @AppStorage(FileSource.key) private var fileSource = FileSource.standard
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
     @AppStorage(StartSetting.key) private var showsStart = true
+    @AppStorage(WebSearch.key) private var searchesWeb = true
+    @AppStorage(WebSearch.engineKey) private var searchEngine = SearchEngine.standard
+    @AppStorage(WebSearch.customAddressKey) private var customAddress = ""
 
     var body: some View {
         Form {
@@ -23,6 +26,18 @@ struct SearchSettings: View {
                 }
             }
             Section {
+                Toggle(isOn: $searchesWeb) {
+                    Text("Search the web")
+                    Text("Comes first if nothing else fits what you type, and last otherwise.")
+                }
+                if searchesWeb {
+                    Picker("Search engine", selection: $searchEngine) {
+                        ForEach(SearchEngine.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    if searchEngine == .custom { customAddressRow }
+                }
+            }
+            Section {
                 ClearingRow(
                     title: "Usage history",
                     explanation: "Ranks what you open often higher. It never leaves this Mac.",
@@ -34,6 +49,22 @@ struct SearchSettings: View {
         .formStyle(.grouped)
         .onChange(of: fileSource) { model.indexer.refresh() }
         .onChange(of: searchesFiles) { model.indexer.refresh() }
+    }
+
+    private var customAddressRow: some View {
+        LabeledContent {
+            TextField("Address", text: $customAddress, prompt: Text("https://example.com/search?q=%s"))
+                .labelsHidden()
+                .autocorrectionDisabled()
+                .frame(width: 280)
+        } label: {
+            Text("Address")
+            if customAddress.isEmpty || WebSearch.url(for: "test", address: customAddress) != nil {
+                Text("With %s for the text.")
+            } else {
+                Text("Needs https:// and %s.").foregroundStyle(.red)
+            }
+        }
     }
 
     private var fileSourceRow: some View {

@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_start_of_file, is_typo, FileGuess, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -39,13 +39,15 @@ pub enum SearchResult {
     Setting { page: SettingsPage },
     Folder { folder: Item },
     File { file: Item },
+    /// Look for what was typed on the web.
+    WebSearch,
 }
 
 impl SearchResult {
-    /// `None` for a calculation.
+    /// `None` for a calculation and a web search.
     pub(crate) fn path(&self) -> Option<&str> {
         match self {
-            Self::Calculation { .. } => None,
+            Self::Calculation { .. } | Self::WebSearch => None,
             Self::App { app: item } | Self::Folder { folder: item } | Self::File { file: item } => Some(&item.path),
             Self::Setting { page } => Some(&page.path),
             Self::Command { command } => Some(&command.id),
@@ -69,6 +71,7 @@ pub struct Engine {
     commands: Vec<Command>,
     /// Extensions of folders that count as files, such as `numbers`.
     packages: HashSet<String>,
+    offers_web_search: bool,
     history: History,
     favorites: Favorites,
 }
@@ -94,6 +97,11 @@ impl Engine {
     /// Replaces the extensions of folders that count as files.
     pub fn set_packages(&mut self, extensions: HashSet<String>) {
         self.packages = extensions;
+    }
+
+    /// Whether `search` also offers to look on the web.
+    pub fn set_offers_web_search(&mut self, offers: bool) {
+        self.offers_web_search = offers;
     }
 
     /// Paths, or the ids of commands, in the order they were added.
@@ -182,12 +190,15 @@ impl Engine {
     /// first and at most `limit` results in all. What the user keeps picking
     /// for this very search leads, along with its group. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
-    /// from an earlier query are fine.
+    /// from an earlier query are fine. A web search comes last, or first if
+    /// nothing else is likely to be what the user means.
     pub fn search(&self, input: &str, files: &[Item], limit: usize, now: i64) -> Vec<SearchResult> {
         let calculation = calculator::evaluate(input).map(|value| SearchResult::Calculation {
             value: calculator::format(value),
         });
 
+        let offers_web_search = self.offers_web_search && limit > 0 && !input.trim().is_empty();
+        let limit = limit - usize::from(offers_web_search);
         let mut query = Query::new(input);
         let typed = fold(input.trim());
         let mut apps = Vec::new();
@@ -223,6 +234,11 @@ impl Engine {
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
+        // Some file nearly always has a given word in its name, so its name has to
+        // start with it. If all of several words are there, that is no accident.
+        let is_file_meant = found.iter().any(|(score, _)| is_start_of_file(*score) || typed.contains(char::is_whitespace));
+        let is_app_meant = || apps.iter().any(|(_, app)| app_names(app).any(|name| query.means(name)));
+        let mut is_meant = is_sure || is_file_meant || is_app_meant();
         if let Some(mut guess) = FileGuess::new(&typed).filter(|_| found.is_empty() && !is_sure) {
             found = score_files(files, |name| guess.score(name));
             // Otherwise vaguely similar folders would stand above the file that was meant.
@@ -290,8 +306,13 @@ impl Engine {
         };
         if let Some(group) = results.iter().find(|result| result.path().is_some_and(is_favorite)).map(discriminant) {
             results.sort_by_key(|result| discriminant(result) != group);
+            is_meant = true;
         }
-        calculation.into_iter().chain(results).collect()
+        let mut results: Vec<SearchResult> = calculation.into_iter().chain(results).collect();
+        if offers_web_search {
+            results.insert(if is_meant { results.len() } else { 0 }, SearchResult::WebSearch);
+        }
+        results
     }
 }
 
@@ -358,19 +379,15 @@ fn move_repeats_back(group: &mut Vec<(f64, &Item)>, input: &str) {
     *group = kept;
 }
 
-/// Also tries the bundle's file name, so "calendar" works on a Mac whose
-/// language calls the app something else.
 fn score_app(query: &mut Query, app: &Item) -> Option<f64> {
-    let by_name = query.score(&app.name);
-    let by_file = Path::new(&app.path)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .filter(|stem| *stem != app.name)
-        .and_then(|stem| query.score(stem));
-    match (by_name, by_file) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
-    }
+    app_names(app).filter_map(|name| query.score(name)).max_by(f64::total_cmp)
+}
+
+/// Its name and the bundle's file name, so "calendar" works on a Mac whose
+/// language calls the app something else.
+fn app_names(app: &Item) -> impl Iterator<Item = &str> {
+    let stem = Path::new(&app.path).file_stem().and_then(|stem| stem.to_str()).filter(|stem| *stem != app.name);
+    std::iter::once(app.name.as_str()).chain(stem)
 }
 
 #[cfg(test)]
@@ -404,6 +421,7 @@ mod tests {
             SearchResult::Command { command } => command.name,
             SearchResult::Folder { folder } => folder.path,
             SearchResult::File { file } => file.path,
+            SearchResult::WebSearch => "web".into(),
         })
     }
 
@@ -463,6 +481,7 @@ mod tests {
             SearchResult::Command { command } => format!("command {}", command.name),
             SearchResult::Folder { folder } => format!("folder {}", folder.name),
             SearchResult::File { file } => format!("file {}", file.name),
+            SearchResult::WebSearch => "web".into(),
         };
         engine.search(query, files, limit, 0).into_iter().map(line).collect()
     }
@@ -520,6 +539,32 @@ mod tests {
         }
         assert_eq!(listed(&engine, "mgcl", &[item("mgcl.txt", "/u/mgcl.txt")], 9)[0], "app Magical");
         assert_eq!(listed(&engine, "2*3", &[item("2*3.txt", "/u/2*3.txt")], 9), ["=6", "file 2*3.txt"]);
+    }
+
+    #[test]
+    fn web_search_leads_only_if_nothing_else_is_meant() {
+        let mut engine = engine(&["Safari", "Visual Studio Code", "BetterDisplay", "Kindle"]);
+        engine.set_commands(vec![clipboard_command()]);
+        assert!(!listed(&engine, "weather berlin", &[], 9).contains(&"web".to_string()));
+        engine.set_offers_web_search(true);
+        let files = [item("package.json", "/package.json"), item("old-weatherman.txt", "/old-weatherman.txt")];
+        for query in ["safa", "sfaari", "vsc", "clipb", "2+2", "package", "json package"] {
+            let listed = listed(&engine, query, &files, 9);
+            assert_ne!(listed[0], "web", "{query}");
+            assert_eq!(listed.last().unwrap(), "web", "{query}");
+        }
+        for query in ["wetter", "weatherman", "kino", "how to center a div", "weather berlin", "atherman", "x"] {
+            assert_eq!(listed(&engine, query, &files, 9)[0], "web", "{query}");
+        }
+        // It takes a place of its own, and never shows for nothing.
+        assert_eq!(listed(&engine, "s", &[], 1), ["web"]);
+        assert_eq!(engine.search("s", &[], 0, 0), []);
+        assert_eq!(engine.search("  ", &[], 9, 0), []);
+        // What the user keeps picking is meant.
+        for _ in 0..2 {
+            engine.record_use(&app_path("Kindle"), "kino", 0).unwrap();
+        }
+        assert_eq!(listed(&engine, "kino", &[], 9), ["app Kindle", "web"]);
     }
 
     #[test]

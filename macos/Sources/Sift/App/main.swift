@@ -14,6 +14,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     let settings = clock.measure { pages = SettingsPages.all() }
     engine.setSettings(pages: pages)
     engine.setCommands(commands: BuiltInCommand.all)
+    engine.setOffersWebSearch(offers: WebSearch.isAvailable)
     var index: FileIndex?
     if FileSearchSetting.isOn, FileSource.saved == .sift {
         let duration = clock.measure { index = FileIndexer.makeIndex() }
@@ -40,6 +41,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
         case .setting(let name, let path): print("setting\t\(name)\t\(path)")
         case .folder(let name, let path): print("folder\t\(name)\t\(path)")
         case .file(let name, let path): print("file\t\(name)\t\(path)")
+        case .webSearch: print("web\t\(WebSearch.url(for: query)?.absoluteString ?? "")")
         }
     }
     print("\(apps.count) apps in \(discovery), \(pages.count) settings in \(settings), \(files.count) files in \(spotlight), ranking \(search)")

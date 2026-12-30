@@ -48,6 +48,7 @@ final class SearchModel {
         plugins.reload()
         engine.setCommands(commands: BuiltInCommand.all + plugins.searchable)
         favorites = Set(engine.favorites())
+        engine.setOffersWebSearch(offers: WebSearch.isAvailable)  // The settings may have changed.
         selectedAction = nil
         query = ""
         updateResults()
@@ -102,6 +103,8 @@ final class SearchModel {
             }
             recordUse(id, query: query)
             onCommand(command)
+        case .webSearch:
+            return WebSearch.open(query)
         }
         return true
     }
@@ -145,7 +148,7 @@ final class SearchModel {
         switch selectedResult {
         case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
         case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
-        case .calculation, .app, .command, .setting: return false
+        case .calculation, .app, .command, .setting, .webSearch: return false
         }
         return true
     }
@@ -263,16 +266,16 @@ extension SearchResult {
     var pathInFinder: String? {
         switch self {
         case .app(_, let path), .folder(_, let path), .file(_, let path): path
-        case .calculation, .command, .setting: nil
+        case .calculation, .command, .setting, .webSearch: nil
         }
     }
 
-    /// What the engine knows it by. Nil for a calculation.
+    /// What the engine knows it by. Nil for a calculation and a web search.
     var id: String? {
         switch self {
         case .app(_, let path), .setting(_, let path), .folder(_, let path), .file(_, let path): path
         case .command(_, let id): id
-        case .calculation: nil
+        case .calculation, .webSearch: nil
         }
     }
 }
@@ -287,6 +290,7 @@ private extension SearchResult {
         case .setting: "Settings"
         case .folder: "Folders"
         case .file: "Files"
+        case .webSearch: "Web"
         }
     }
 }

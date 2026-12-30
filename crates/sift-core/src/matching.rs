@@ -86,6 +86,55 @@ impl Query {
         literal(&self.text, &lower).or_else(|| literal(&self.text, &lower.replace('-', "")))
     }
 
+    /// Whether the user most likely means the app with this name, and doesn't
+    /// type something that only resembles it. Stricter than `score`.
+    pub fn means(&self, name: &str) -> bool {
+        let lower = name.to_lowercase();
+        literal(&self.text, &lower).is_some() || self.abbreviates(name) || self.misspells(&lower)
+    }
+
+    /// Whether it puts together the starts of words, as in "vscode" or "gitdesk".
+    fn abbreviates(&self, name: &str) -> bool {
+        let typed: Vec<char> = self.chars.iter().copied().filter(|c| !c.is_whitespace()).collect();
+        let name: Vec<char> = name.chars().collect();
+        // Also where a capital follows a small letter, as in "GitHub".
+        let is_start = |i: usize| {
+            name[i].is_alphanumeric()
+                && (i == 0 || !name[i - 1].is_alphanumeric() || name[i].is_uppercase() && name[i - 1].is_lowercase())
+        };
+        let same = |i: usize, typed: char| name[i].to_lowercase().eq([typed]);
+        // Where in the name the letters typed so far can end.
+        let mut ends: Vec<usize> = Vec::new();
+        for (count, &letter) in typed.iter().enumerate() {
+            let follows = |i: usize| ends.iter().any(|&end| i == end + 1 || i > end && is_start(i));
+            ends = (0..name.len())
+                .filter(|&i| same(i, letter) && if count == 0 { is_start(i) } else { follows(i) })
+                .collect();
+        }
+        typed.len() > 1 && !ends.is_empty()
+    }
+
+    /// Whether it is one typo away from a word of `name`, which must be
+    /// lowercase, or from the start of one. People rarely get the first letter
+    /// wrong, and "wetter" isn't Better Display. A long word is distinct enough
+    /// for more, so that "kalender" is Calendar.
+    fn misspells(&self, name: &str) -> bool {
+        const MIN_LENGTH: usize = 4;
+        const LONG: usize = 8;
+        if self.chars.len() < MIN_LENGTH {
+            return false;
+        }
+        // "slak" is Slack, but "kino" isn't the start of Kindle.
+        let has_to_be_whole = self.chars.len() == MIN_LENGTH;
+        name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).any(|word| {
+            let word: Vec<char> = word.chars().collect();
+            let distances = distances(&self.chars, &word);
+            let to_whole = distances[word.len()];
+            let closest = if has_to_be_whole { to_whole } else { distances.into_iter().min().unwrap_or(to_whole) };
+            word[0] == self.chars[0] && closest <= 1 || self.chars.len() >= LONG && to_whole <= 2
+        })
+    }
+
     /// How close to a perfect match it is, up to 1.
     fn fuzzy(&mut self, name: &str) -> Option<f64> {
         // Original case, so "vsc" earns camel-case and word-start bonuses.
@@ -121,6 +170,12 @@ pub fn file_score(query: &str, name: &str) -> Option<f64> {
         .or_else(|| name.contains(query).then_some(SUBSTRING))
         .or_else(|| query.split_whitespace().all(|word| name.contains(word)).then_some(WORDS))?;
     Some(score - FILE_PENALTY)
+}
+
+/// Whether a score from `file_score` means that the name starts with what was
+/// typed.
+pub fn is_start_of_file(score: f64) -> bool {
+    score >= PREFIX - FILE_PENALTY
 }
 
 /// Finds file names despite typos and left-out letters. There are so many
@@ -217,9 +272,14 @@ fn reachable<'a>(query: &[char], text: &'a [char]) -> &'a [char] {
     &text[..text.len().min(query.len() + 2)]
 }
 
-/// Fewest edits (insert, delete, substitute, swap neighbours) that turn
-/// `query` into some prefix of `text`.
+/// Fewest edits that turn `query` into some prefix of `text`.
 fn prefix_distance(query: &[char], text: &[char]) -> usize {
+    distances(query, text).into_iter().min().unwrap_or(query.len())
+}
+
+/// Fewest edits (insert, delete, substitute, swap neighbours) that turn
+/// `query` into each prefix of `text`, from the empty one to all of it.
+fn distances(query: &[char], text: &[char]) -> Vec<usize> {
     let mut before_last: Vec<usize> = Vec::new();
     let mut last: Vec<usize> = (0..=text.len()).collect();
     for i in 1..=query.len() {
@@ -233,7 +293,7 @@ fn prefix_distance(query: &[char], text: &[char]) -> usize {
         }
         before_last = std::mem::replace(&mut last, row);
     }
-    last.into_iter().min().unwrap_or(query.len())
+    last
 }
 
 #[cfg(test)]
@@ -265,6 +325,37 @@ mod tests {
             ("visaul", "Visual Studio Code"),
         ] {
             assert!(score(query, name).is_some(), "{query} -> {name}");
+        }
+    }
+
+    #[test]
+    fn tells_what_is_meant_from_what_is_similar() {
+        let means = |query: &str, name: &str| Query::new(query).means(name);
+        for (query, name) in [
+            ("vsc", "Visual Studio Code"),
+            ("vscode", "Visual Studio Code"),
+            ("visual code", "Visual Studio Code"),
+            ("gitdesk", "GitHub Desktop"),
+            ("ghd", "GitHub Desktop"),
+            ("sfaari", "Safari"),
+            ("claendar", "Calendar"),
+            ("slak", "Slack"),
+            ("chorme", "Google Chrome"),
+            ("kalender", "Calendar"),
+            ("visaul", "Visual Studio Code"),
+        ] {
+            assert!(means(query, name), "{query} -> {name}");
+        }
+        for (query, name) in [
+            ("wetter", "BetterDisplay"),
+            ("kino", "Kindle"),
+            ("cal", "ChatGPT Classic"),
+            ("tailwind", "Tailscale"),
+            ("calories", "Calendar"),
+            ("how to center a div", "Host Center"),
+            ("", "Mail"),
+        ] {
+            assert!(!means(query, name), "{query} -> {name}");
         }
     }
 
