@@ -81,7 +81,7 @@ private struct PluginWidgetCard: View {
 
     private var buttons: some View {
         HStack(spacing: 6) {
-            ForEach(Array(widget.actions.filter { $0.icon != nil }.prefix(maxButtons).enumerated()), id: \.offset) { _, action in
+            ForEach(Array(widget.buttons(atMost: maxButtons).enumerated()), id: \.offset) { _, action in
                 PanelButton(symbol: action.icon ?? "", label: action.title) { onPerform(action) }
             }
         }

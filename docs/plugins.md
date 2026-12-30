@@ -129,7 +129,9 @@ A widget shows something above the favorites, before the user types, such as the
       { "left": [{ "progress": { "value": 83, "total": 214, "clock": "running" }, "color": "green" }] }
     ],
     "actions": [
-      { "title": "Pause", "icon": "pause.fill", "run": ["pause"] },
+      { "title": "Previous", "icon": "backward.fill", "run": ["previous"] },
+      { "title": "Pause", "icon": "pause.fill", "run": ["pause"], "default": true },
+      { "title": "Next", "icon": "forward.fill", "run": ["next"] },
       { "title": "Copy Link", "copy": { "text": "https://example.com" } }
     ],
     "refresh": 5
@@ -146,7 +148,7 @@ A widget shows something above the favorites, before the user types, such as the
 
 - Without a `widget` in the answer, there is nothing to show, and Sift leaves it out.
 - Sift runs it when the search opens and after `refresh`, but only while the user can see it. It ends the program after 10 seconds, or when the user types or closes Sift. Until there is an answer, it shows the last one.
-- A click or <kbd>↩</kbd> runs the first action. After `run`, Sift shows the `widget` in the answer, or loads it again if there is none. It ignores a `view`.
+- A click or <kbd>↩</kbd> runs the first action, or the one with `"default": true`. That way, a button in the middle can be the main one. After `run`, Sift shows the `widget` in the answer, or loads it again if there is none. It ignores a `view`.
 
 ### Images
 
