@@ -2,7 +2,7 @@
 
 A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json`. Sift runs the program named there, and shows the JSON it prints. Any language works.
 
-Plugins are off until you turn on **Allow plugins** in Sift's settings. The settings also show which plugins Sift found, and mistakes in their `plugin.json`.
+Plugins are off until you turn on **Allow plugins** in Sift's settings. The settings also show which plugins Sift found, and mistakes in their `plugin.json`. You can remove them there too.
 
 ## Example
 
@@ -63,6 +63,17 @@ Search for `greet` or `hello`.
 - If it fails, Sift shows the last line of standard error.
 - Sift ends it after 60 seconds, or when the user leaves while a page loads. Actions the user started may finish.
 - It doesn't get the access macOS gave Sift, such as Full Disk Access.
+
+## Share a plugin
+
+Put the plugin in a Git repository of its own, with `plugin.json` at the top level. Others then paste the address under **Add from Git** in Sift's settings. `https` and `ssh` addresses work, and so do paths on the same Mac.
+
+- The folder gets the name of the repository. Sift uses the default branch.
+- Sift only downloads the repository. It doesn't install packages, run a build, or load submodules, so include everything the plugin needs.
+- To publish an update, push to that branch. Users get it when they check for updates and agree to the changes. Don't rewrite commits you have pushed, or they have to add the plugin again.
+- Keep data in `SIFT_DATA`, not in the plugin's folder. Sift doesn't update a plugin if that would overwrite changed files.
+
+You can also clone a repository into the plugin folder yourself. Updates work the same way.
 
 ## What to print
 

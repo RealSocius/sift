@@ -30,7 +30,7 @@
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
 - **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
-- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something or check for updates.
+- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something, add a plugin from Git, or check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
 Sift is in early development.
@@ -165,6 +165,8 @@ To paste, Sift needs Accessibility access, which you can allow at the bottom of 
 
 A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json` and a program in any language. Turn on **Allow plugins** in the settings, then search for its commands by their name or the plugin's. [How to write one](docs/plugins.md).
 
+To add one from a Git repository, paste its address under **Add from Git** in the settings. Sift shows what the plugin would run and adds it only if you agree. **Check for Updates** in the same place looks for new versions. You see every changed line first, and Sift updates to exactly what you saw. This needs Git, which comes with the Xcode Command Line Tools.
+
 Plugins are programs like any other: they can read your files and go online. Only add those you trust. They don't get the access you gave Sift itself, such as Full Disk Access.
 
 <picture>
@@ -257,6 +259,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Quick answers from Claude
 - [x] Git repositories and worktrees of files
 - [x] Plugins
+- [x] Plugins from Git repositories
 - [ ] Notarized download
 
 Not planned: snippets, sync, or other platforms.
