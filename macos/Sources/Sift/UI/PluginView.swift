@@ -74,6 +74,9 @@ private struct PluginPageView: View {
         }
         .padding(.horizontal, PanelLayout.contentInset)
         .frame(height: PanelSearchField.height)
+        .overlay(alignment: .bottom) {
+            if page.isLoading, page.content == nil { LoadingBorder() }
+        }
     }
 
     @ViewBuilder

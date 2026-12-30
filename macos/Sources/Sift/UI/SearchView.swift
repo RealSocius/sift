@@ -24,7 +24,8 @@ struct SearchView: View {
             // One field for both, so that it keeps the keyboard.
             PanelSearchField(
                 symbol: answers.isOpen ? "sparkles" : "magnifyingglass", prompt: prompt,
-                text: answers.isOpen ? $answers.draft : $model.query, isSearching: !answers.isOpen && model.isSearching
+                text: answers.isOpen ? $answers.draft : $model.query,
+                isLoading: answers.isOpen ? answers.isAnswering : model.isSearching
             )
             if answers.isOpen {
                 AnswerView(model: answers)
