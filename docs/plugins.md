@@ -187,4 +187,4 @@ The path of a picture in the plugin's folder, or in the one in `SIFT_DATA`. Sift
 | `copy` | Copies, like `copy` above |
 | `run` | Runs the command again, with these arguments added to its own |
 
-Optional: a `shortcut` such as `"cmd+shift+m"` (`cmd`, `shift`, `opt`, `ctrl`), and `confirm`, a question to ask first.
+Optional: a `shortcut` such as `"cmd+shift+m"` (`cmd`, `shift`, `opt`, `ctrl`), or `"left"`, `"right"`, or `"space"`, which work alone while the search field is empty, and `confirm`, a question to ask first.

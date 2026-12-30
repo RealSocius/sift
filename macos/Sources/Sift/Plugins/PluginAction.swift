@@ -45,10 +45,14 @@ struct PluginAction: Decodable {
     }
 }
 
-/// Keys such as "cmd+shift+m".
+/// Keys such as "cmd+shift+m", or a key that works alone, such as "left".
 struct PluginShortcut: Decodable {
     let character: String
     let modifiers: NSEvent.ModifierFlags
+
+    private static let soloKeys: [String: (character: String, label: String)] = [
+        "left": ("\u{F702}", "←"), "right": ("\u{F703}", "→"), "space": (" ", "Space"),
+    ]
 
     private static let modifierNames: [String: NSEvent.ModifierFlags] = [
         "cmd": .command, "shift": .shift, "opt": .option, "ctrl": .control,
@@ -56,11 +60,16 @@ struct PluginShortcut: Decodable {
 
     init(from decoder: Decoder) throws {
         let text = try decoder.singleValueContainer().decode(String.self)
+        if let key = Self.soloKeys[text.lowercased()] {
+            character = key.character
+            modifiers = []
+            return
+        }
         let keys = text.lowercased().split(separator: "+").map(String.init)
         let modifiers = keys.dropLast().compactMap { Self.modifierNames[$0] }
         guard let character = keys.last, character.count == 1, modifiers.count == keys.count - 1, !modifiers.isEmpty else {
             throw DecodingError.dataCorrupted(.init(
-                codingPath: decoder.codingPath, debugDescription: "“\(text)” isn’t a shortcut like “cmd+shift+m”"
+                codingPath: decoder.codingPath, debugDescription: "“\(text)” isn’t a shortcut like “cmd+shift+m” or “left”"
             ))
         }
         self.character = character
@@ -69,6 +78,7 @@ struct PluginShortcut: Decodable {
 
     /// As menus show it, such as "⇧⌘M".
     var label: String {
+        if let key = Self.soloKeys.values.first(where: { $0.character == character }) { return key.label }
         let symbols: [(NSEvent.ModifierFlags, String)] = [(.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
         return symbols.filter { modifiers.contains($0.0) }.map(\.1).joined() + character.uppercased()
     }
