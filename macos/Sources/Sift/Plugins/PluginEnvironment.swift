@@ -35,10 +35,22 @@ enum PluginEnvironment {
         DispatchQueue.global(qos: .utility).async { _ = path }
     }
 
+    /// For Git, which has no window to ask for a password. The agent holds the
+    /// keys for private repositories. Not on the main thread, because of `path`.
+    static var gitVariables: [String: String] {
+        let agent = ProcessInfo.processInfo.environment.filter { $0.key == "SSH_AUTH_SOCK" }
+        return common.merging(agent) { $1 }.merging(["PATH": path, "GIT_TERMINAL_PROMPT": "0"]) { $1 }
+    }
+
+    /// Where a plugin can keep its data. May not exist yet.
+    static func dataFolder(of pluginID: String) throws -> URL {
+        try ApplicationSupport.folder().appendingPathComponent("plugins/\(pluginID)")
+    }
+
     /// Creates the folder where the plugin can keep its data. Not on the main
     /// thread, because of `path`.
     static func variables(for command: PluginCommand) throws -> [String: String] {
-        let data = try ApplicationSupport.folder().appendingPathComponent("plugins/\(command.pluginID)")
+        let data = try dataFolder(of: command.pluginID)
         try FileManager.default.createDirectory(
             at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
         )
