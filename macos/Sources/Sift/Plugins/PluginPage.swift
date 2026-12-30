@@ -20,6 +20,7 @@ final class PluginPage: Identifiable {
     /// Called with everything the plugin answers when it loads.
     @ObservationIgnored var onResponse: (PluginResponse) -> Void = { _ in }
     @ObservationIgnored private var process: ConfinedProcess?
+    @ObservationIgnored private let search = PluginSearch()
     @ObservationIgnored private var nextLoad: DispatchWorkItem?
     /// Seconds between loads, as the plugin last asked for.
     @ObservationIgnored private var refresh: Double?
@@ -44,15 +45,24 @@ final class PluginPage: Identifiable {
     /// For the selected entry, or the whole text.
     var actions: [PluginAction] {
         switch content {
-        case .list(let model): model.selectedItem?.actions ?? []
+        // Return is meant for what the user typed, not for what is still there.
+        case .list(let model): model.isSearching ? [] : model.selectedItem?.actions?.returnFirst ?? []
         case .text(let text): text.actions ?? []
         case .form, nil: []
         }
     }
 
+    /// Whether the plugin is running for this page.
+    var isBusy: Bool {
+        if case .list(let model) = content, model.isSearching { return true }
+        return isLoading
+    }
+
     func load() {
+        // Leaving the page may have ended a search.
+        if case .list(let model) = content, model.isSearching, !search.isRunning { runSearch(in: model) }
         guard canReload else { return }
-        stop()
+        stopLoading()
         isLoading = true
         process = call.start { [weak self] result in
             guard let self else { return }
@@ -77,6 +87,11 @@ final class PluginPage: Identifiable {
     }
 
     func stop() {
+        search.cancel()
+        stopLoading()
+    }
+
+    private func stopLoading() {
         nextLoad?.cancel()
         process?.cancel()
         isLoading = false
@@ -85,9 +100,38 @@ final class PluginPage: Identifiable {
     private func show(_ newContent: PluginContent) {
         switch (newContent, content) {
         case (.list(let list), .list(let model)): model.update(list)
-        case (.list(let list), _): content = .list(PluginListModel(list))
+        case (.list(let list), _): content = .list(makeListModel(list))
         case (.form(let form), _): content = .form(PluginFormModel(form))
         case (.text(let text), _): content = .text(text)
+        }
+    }
+
+    private func makeListModel(_ list: PluginList) -> PluginListModel {
+        let model = PluginListModel(list)
+        model.onSearch = { [weak self, weak model] in
+            if let model { self?.runSearch(in: model) }
+        }
+        return model
+    }
+
+    private func runSearch(in model: PluginListModel) {
+        errorMessage = nil
+        let query = model.query.trimmingCharacters(in: .whitespaces)
+        guard let arguments = model.list.search, !query.isEmpty else {
+            search.cancel()
+            model.finishSearching(with: nil)
+            return
+        }
+        model.startSearching()
+        let searchCall = PluginCall(command: call.command, arguments: arguments, values: ["query": .text(query)])
+        search.start(searchCall) { [weak self] result in
+            switch result.flatMap(\.foundList) {
+            case .success(let found):
+                model.finishSearching(with: found)
+            case .failure(let error):
+                model.finishSearching(with: nil)
+                self?.errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -97,5 +141,12 @@ final class PluginPage: Identifiable {
         nextLoad = next
         // A plugin that asks for less would run all the time.
         DispatchQueue.main.asyncAfter(deadline: .now() + max(refresh, 1), execute: next)
+    }
+}
+
+private extension PluginResponse {
+    var foundList: Result<PluginList, Error> {
+        if case .list(let list) = view { return .success(list) }
+        return .failure(PluginError(message?.text ?? "The plugin didn’t answer the search with a list."))
     }
 }

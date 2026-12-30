@@ -61,7 +61,7 @@ final class PluginWidgetsModel {
     }
 
     func toggleActions() {
-        if overlay == nil, let actions = selected?.actions, !actions.isEmpty {
+        if overlay == nil, let actions = selected?.actions.returnFirst, !actions.isEmpty {
             overlay = .actions(actions, selection: 0)
         } else {
             overlay = nil
@@ -91,7 +91,7 @@ final class PluginWidgetsModel {
     /// Those in the menu while it is open.
     var currentActions: [PluginAction] {
         if case .actions(let actions, _) = overlay { return actions }
-        return selected?.actions ?? []
+        return selected?.actions.returnFirst ?? []
     }
 
     /// Without any action, tries again to get something to show.

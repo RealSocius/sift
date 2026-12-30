@@ -217,8 +217,10 @@ private struct ResultRow: View {
         case .app(_, let path), .folder(_, let path, _), .file(_, let path, _): IconView(source: .file(path))
         case .setting(_, let path): IconView(source: .settingsPage(path))
         case .command:
-            if let command {
-                SymbolIcon(symbol: command.symbol, color: command.pluginName == nil ? .red : .indigo)
+            switch command {
+            case .builtIn(let command): SymbolIcon(symbol: command.symbol, color: .red)
+            case .plugin(let command): PluginIcon(command: command)
+            case nil: EmptyView()
             }
         case .webSearch: SymbolIcon(symbol: "globe", color: .blue)
         }

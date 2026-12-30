@@ -32,21 +32,8 @@ final class PluginWidgetModel: Identifiable {
 
     var id: String { command.id }
 
-    /// The one for Return first, then as the plugin ordered them.
+    /// In the plugin's order.
     var actions: [PluginAction] {
-        let actions = orderedActions
-        guard let index = actions.firstIndex(where: \.isDefault) else { return actions }
-        return [actions[index]] + actions[..<index] + actions[(index + 1)...]
-    }
-
-    /// In the plugin's order. If there are too many, the one for Return stays.
-    func buttons(atMost limit: Int) -> [PluginAction] {
-        let buttons = orderedActions.filter { $0.icon != nil }
-        guard let index = buttons.firstIndex(where: \.isDefault), index >= limit else { return Array(buttons.prefix(limit)) }
-        return buttons.prefix(limit - 1) + [buttons[index]]
-    }
-
-    private var orderedActions: [PluginAction] {
         if case .card(let card) = content { card.actions ?? [] } else { [] }
     }
 

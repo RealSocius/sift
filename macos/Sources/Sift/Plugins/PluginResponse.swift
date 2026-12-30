@@ -67,7 +67,8 @@ struct PluginList: Decodable {
         let lines: [Line]
         /// Found by these too, besides what the lines show.
         let keywords: [String]?
-        /// The first runs with Return, the second with Command-Return.
+        /// The first runs with Return, unless another is the default, and the
+        /// next with Command-Return.
         let actions: [PluginAction]?
     }
 
@@ -91,6 +92,8 @@ struct PluginList: Decodable {
     let emptyText: String?
     let sections: [Section]
     let refresh: Double?
+    /// Arguments that make the plugin search for what the user types.
+    let search: [String]?
 }
 
 struct PluginText: Decodable {

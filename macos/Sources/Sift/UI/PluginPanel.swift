@@ -88,13 +88,19 @@ final class PluginPanel: FloatingPanel {
     /// What the keys do whether or not the menu is open. Not Return alone,
     /// which depends on that.
     private func performShortcut(_ event: NSEvent) -> Bool {
-        guard let index = model.currentActions.index(for: event) else { return false }
+        // Keys that work alone belong to the text once there is some.
+        let isTextKey = isTyping && !isMenuOpen && event.modifierFlags.isDisjoint(with: [.command, .option, .control])
+        guard !isTextKey, let index = model.currentActions.index(for: event) else { return false }
         model.perform(at: index)
         return true
     }
 
     private var isMenuOpen: Bool {
         if case .actions = model.overlay { true } else { false }
+    }
+
+    private var isTyping: Bool {
+        if case .list(let list) = model.page?.content { !list.query.isEmpty } else { false }
     }
 
     private static func isReturn(_ event: NSEvent) -> Bool {

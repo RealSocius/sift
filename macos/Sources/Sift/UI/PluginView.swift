@@ -11,7 +11,8 @@ struct PluginView: View {
             if let page = model.page {
                 // A new page starts at the top, with the keyboard in its first field.
                 PluginPageView(
-                    page: page, onBack: onBack, onClose: onClose, onPerform: { model.perform(at: $0) }
+                    page: page, onBack: onBack, onClose: onClose,
+                    onPerform: { if let action = $0 { model.perform(action) } else { model.perform(at: 0) } }
                 )
                 .id(page.id)
                 PluginStatusBar(model: model, page: page)
@@ -48,7 +49,7 @@ private struct PluginPageView: View {
     let page: PluginPage
     let onBack: () -> Void
     let onClose: () -> Void
-    let onPerform: (Int) -> Void
+    let onPerform: (PluginAction?) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -125,14 +126,14 @@ private struct PluginStatusBar: View {
             PluginMessageView(message: message)
         } else if let errorMessage = page.errorMessage, page.content != nil {
             Label(errorMessage, systemImage: "xmark.circle.fill").foregroundStyle(.red)
-        } else if page.isLoading {
+        } else if page.isBusy {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(page.title)
             }
         } else {
             HStack(spacing: 6) {
-                SymbolIcon(symbol: page.call.command.symbol, color: .indigo)
+                PluginIcon(command: page.call.command)
                 Text(page.call.command.name)
             }
         }

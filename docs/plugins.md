@@ -50,6 +50,7 @@ Search for `greet` or `hello`.
 | Key | Meaning |
 |---|---|
 | `name` | Shown below the commands, and finds them too |
+| `image` | Optional [picture](#images) in the plugin's folder, such as its logo. Shown instead of the symbols of the commands |
 | `commands[].id` | Unique within the plugin |
 | `commands[].name` | What to search for |
 | `commands[].symbol` | Optional name of an [SF Symbol](https://developer.apple.com/sf-symbols/) |
@@ -101,10 +102,15 @@ To reload a page, Sift runs the call that opened it again: with <kbd>⌘</kbd> <
 | `sections[].items` | See below |
 | `title`, `placeholder`, `emptyText` | Optional texts |
 | `refresh` | Optional seconds until it loads again, at least 1 |
+| `search` | Optional arguments, such as `["find"]`, if the plugin should search itself |
 
 An item has an `id`, `lines`, and an optional [`image`](#images), `actions`, and `keywords`. Each line has parts on the `left`, the `right`, or both. A part can have a `text`, an `icon` (SF Symbol), a `tag` (text on a colored background), and a [`progress`](#progress) in one `color`: `primary`, `secondary`, `red`, `orange`, `yellow`, `green`, `blue`, or `purple`.
 
+Actions with an `icon` (SF Symbol) are buttons too, up to three.
+
 Typing filters by everything the lines show, and by the `keywords`.
+
+With `search`, typing doesn't filter. Once the user pauses, Sift runs the command with these arguments and `{"values": {"query": "…"}}` on standard input, and shows the items of the list in the answer. If the user types on, Sift ends that run and starts a new one. An empty field shows the first list again.
 
 ### Text
 
@@ -175,7 +181,7 @@ The path of a picture in the plugin's folder, or in the one in `SIFT_DATA`. Sift
 
 ### Actions
 
-<kbd>↩</kbd> runs the first action, <kbd>⌘</kbd> <kbd>↩</kbd> the second, and <kbd>⌘</kbd> <kbd>K</kbd> shows all. An action has a `title` and one of these:
+<kbd>↩</kbd> runs the first action, or the one with `"default": true`. <kbd>⌘</kbd> <kbd>↩</kbd> runs the next one, and <kbd>⌘</kbd> <kbd>K</kbd> shows all. An action has a `title` and one of these:
 
 | Key | What it does |
 |---|---|
@@ -183,4 +189,4 @@ The path of a picture in the plugin's folder, or in the one in `SIFT_DATA`. Sift
 | `copy` | Copies, like `copy` above |
 | `run` | Runs the command again, with these arguments added to its own |
 
-Optional: a `shortcut` such as `"cmd+shift+m"` (`cmd`, `shift`, `opt`, `ctrl`), and `confirm`, a question to ask first.
+Optional: a `shortcut` such as `"cmd+shift+m"` (`cmd`, `shift`, `opt`, `ctrl`), or `"left"`, `"right"`, or `"space"`, which work alone while the search field is empty, and `confirm`, a question to ask first.
