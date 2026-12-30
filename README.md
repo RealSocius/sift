@@ -126,7 +126,7 @@ To paste, Sift needs Accessibility access, which you can allow at the bottom of 
 
 ### Settings
 
-In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass.
+In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass. You can hide that icon in the settings; then quit Sift there too.
 
 ## FAQ
 
@@ -152,7 +152,7 @@ Sift also keeps the names of your files and folders, but not their contents, in 
 
 ### How do I uninstall it?
 
-Turn off **Launch at login** in the settings, quit Sift from the menu bar, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
+Turn off **Launch at login** in the settings, quit Sift from the menu bar or its settings, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
 
 ## How it works
 

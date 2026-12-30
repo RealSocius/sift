@@ -12,9 +12,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var searchPanel = SearchPanel(model: searchModel)
     private lazy var clipboardPanel = ClipboardPanel(model: ClipboardModel(recorder: clipboard))
     private lazy var settings = SettingsWindow(
-        model: SettingsModel(engine: engine, indexer: indexer, clipboard: clipboard) { [weak self] action, shortcut in
-            self?.register(shortcut, for: action) ?? false
-        }
+        model: SettingsModel(
+            engine: engine, indexer: indexer, clipboard: clipboard,
+            register: { [weak self] action, shortcut in self?.register(shortcut, for: action) ?? false },
+            onMenuBarChanged: { [weak self] in self?.updateStatusItem() }
+        )
     )
     /// Serial, so an older scan never replaces a newer one.
     private let scanQueue = DispatchQueue(label: "dev.sift.Sift.apps", qos: .userInitiated)
@@ -26,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = makeMainMenu()
         statusItem = makeStatusItem()
+        updateStatusItem()
         _ = register(.saved(for: .search), for: .search)
         if ClipboardSetting.isOn { _ = register(.saved(for: .clipboard), for: .clipboard) }
         clipboard.refresh()
@@ -127,6 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editItem.submenu = edit
         main.addItem(editItem)
         return main
+    }
+
+    /// Only hides the icon, because the menu also keeps the state of its items.
+    private func updateStatusItem() {
+        statusItem?.isVisible = MenuBarSetting.isOn
     }
 
     private func makeStatusItem() -> NSStatusItem {

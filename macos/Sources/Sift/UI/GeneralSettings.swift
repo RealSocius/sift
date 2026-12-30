@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GeneralSettings: View {
     let model: SettingsModel
+    @AppStorage(MenuBarSetting.key) private var showsMenuBarIcon = true
 
     var body: some View {
         Form {
@@ -14,10 +15,21 @@ struct GeneralSettings: View {
                     get: { model.launchesAtLogin },
                     set: { model.setLaunchesAtLogin($0) }
                 ))
+                Toggle(isOn: $showsMenuBarIcon) {
+                    Text("Show menu bar icon")
+                    if !showsMenuBarIcon { Text("To open the settings, press ⌘, in the search.") }
+                }
+                if !showsMenuBarIcon {
+                    // The icon's menu is the only other place for this.
+                    LabeledContent("Sift keeps running") {
+                        Button("Quit Sift") { NSApp.terminate(nil) }
+                    }
+                }
             }
             Section { updateRow }
         }
         .formStyle(.grouped)
+        .onChange(of: showsMenuBarIcon) { model.menuBarSettingChanged() }
     }
 
     private var commandSpaceNote: Text? {
