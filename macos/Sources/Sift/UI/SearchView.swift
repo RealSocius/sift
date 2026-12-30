@@ -3,8 +3,6 @@ import SiftBridge
 import SwiftUI
 
 struct SearchView: View {
-    private static let listPadding: CGFloat = 8
-
     @Bindable var model: SearchModel
     let onPerform: (SearchAction) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
@@ -14,7 +12,7 @@ struct SearchView: View {
         guard model.isStart, model.selectedAction == nil else { return maximum }
         guard !model.results.isEmpty else { return PanelSearchField.height }
         let rows = CGFloat(model.results.count) * ResultRow.height + CGFloat(model.headers.count) * GroupHeader.height
-        return min(PanelSearchField.height + rows + listPadding * 2 + PanelLayout.footerHeight, maximum)
+        return min(PanelSearchField.height + rows + PanelLayout.listInset + PanelLayout.footerHeight, maximum)
     }
 
     var body: some View {
@@ -52,7 +50,9 @@ struct SearchView: View {
                             if let title = model.headers[index] { GroupHeader(title: title) }
                             ResultRow(
                                 result: result, isSelected: index == model.selection,
-                                isFavorite: result.id.map(model.favorites.contains) ?? false
+                                isFavorite: result.id.map(model.favorites.contains) ?? false,
+                                // Otherwise the title of its group says it.
+                                showsKind: model.headers.isEmpty || model.isStart
                             )
                             .onTapGesture {
                                 model.selection = index
@@ -61,9 +61,11 @@ struct SearchView: View {
                         }
                     }
                 }
-                .padding(Self.listPadding)
+                .padding(.horizontal, PanelLayout.listInset)
+                .padding(.bottom, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
             .onChange(of: model.selection) { _, selection in proxy.scrollTo(selection) }
         }
     }
@@ -86,19 +88,20 @@ struct SearchView: View {
 }
 
 private struct ResultRow: View {
-    static let height: CGFloat = 40
+    static let height: CGFloat = 46
 
     let result: SearchResult
     let isSelected: Bool
     let isFavorite: Bool
+    let showsKind: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             icon
-            Text(result.title).font(.system(size: 13, weight: .medium))
+            Text(result.title).font(.system(size: 15, weight: .medium))
             if let detail {
                 Text(detail)
-                    .font(.system(size: 12))
+                    .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .truncationMode(.middle)
                     .layoutPriority(-1)  // The name matters more.
@@ -110,9 +113,11 @@ private struct ResultRow: View {
                     .foregroundStyle(.tertiary)
                     .accessibilityLabel("Favorite")
             }
-            Text(result.kind)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            if showsKind {
+                Text(result.kind)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+            }
         }
         .lineLimit(1)
         .frame(height: Self.height)

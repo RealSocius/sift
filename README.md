@@ -12,7 +12,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.png">
-  <img src="docs/images/search-light.png" width="640" alt="Sift showing apps, files, and folders that match “cal”">
+  <img src="docs/images/search-light.png" width="700" alt="Sift showing apps, files, and folders that match “cal”">
 </picture>
 
 </div>
@@ -102,7 +102,7 @@ Before you type, Sift shows your favorites and the last three things you opened 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
-  <img src="docs/images/start-light.png" width="640" alt="Sift showing two favorites and three recent apps before anything is typed">
+  <img src="docs/images/start-light.png" width="700" alt="Sift showing two favorites and three recent apps before anything is typed">
 </picture>
 
 ### Clipboard history
@@ -111,7 +111,7 @@ Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <k
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/clipboard-dark.png">
-  <img src="docs/images/clipboard-light.png" width="640" alt="The clipboard history with a list of entries and a preview of the selected one">
+  <img src="docs/images/clipboard-light.png" width="700" alt="The clipboard history with a list of entries and a preview of the selected one">
 </picture>
 
 | Press | To |

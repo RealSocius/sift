@@ -6,7 +6,7 @@ import SwiftUI
 /// underneath stays frontmost.
 class FloatingPanel: NSPanel {
     /// The same for all, so that going from one to another feels like one window.
-    static let size = NSSize(width: 760, height: 480)
+    static let size = NSSize(width: 780, height: 540)
 
     init() {
         super.init(

@@ -8,11 +8,11 @@ struct GroupHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: Self.height)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PanelLayout.rowInset)
             .accessibilityAddTraits(.isHeader)
     }
 }
