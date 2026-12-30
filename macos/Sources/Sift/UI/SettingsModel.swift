@@ -19,13 +19,15 @@ final class SettingsModel {
     let updater = Updater()
     let indexer: FileIndexer
     let clipboard: ClipboardRecorder
+    let plugins: PluginLibrary
 
     init(
-        engine: SiftEngine, indexer: FileIndexer, clipboard: ClipboardRecorder,
+        engine: SiftEngine, indexer: FileIndexer, clipboard: ClipboardRecorder, plugins: PluginLibrary,
         register: @escaping (ShortcutAction, Shortcut?) -> Bool
     ) {
         self.indexer = indexer
         self.clipboard = clipboard
+        self.plugins = plugins
         searchShortcut = ShortcutRecorder(action: .search) { register(.search, $0) }
         clipboardShortcut = ShortcutRecorder(action: .clipboard) { register(.clipboard, $0) }
         usageClearing = HistoryClearing { try engine.clearHistory() }
@@ -42,6 +44,17 @@ final class SettingsModel {
         searchShortcut.refresh()
         clipboardShortcut.refresh()
         clipboard.refresh()
+        plugins.reload()
+    }
+
+    func openPluginFolder() {
+        do {
+            try PluginLibrary.createFolder()
+        } catch {
+            logger.error("Could not create the plugin folder: \(error.localizedDescription)")
+            return
+        }
+        NSWorkspace.shared.open(PluginLibrary.folder)
     }
 
     func toggleRecording(_ shortcut: ShortcutRecorder) {
