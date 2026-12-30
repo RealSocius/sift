@@ -21,6 +21,9 @@ final class PluginProcess {
         return symbol.map { unsafeBitCast($0, to: Disclaim.self) }
     }()
 
+    /// Seconds a program has to end by itself when asked to.
+    private static let grace: Double = 2
+
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     var isCancelled: Bool {
@@ -56,10 +59,14 @@ final class PluginProcess {
         DispatchQueue.global().async(group: streams) { Self.write(input, to: standardInput.fileHandleForWriting) }
         DispatchQueue.global().async(group: streams) { output = standardOutput.fileHandleForReading.readDataToEndOfFile() }
         DispatchQueue.global().async(group: streams) { errors = standardError.fileHandleForReading.readDataToEndOfFile() }
-        streams.wait()
+        // A program that left its group can't be ended, but may hold the pipes.
+        guard streams.wait(timeout: .now() + timeout + Self.grace + 1) == .success else {
+            _ = waitForExit(of: id)
+            throw PluginError(Self.explain(timeout: timeout))
+        }
 
         let status = waitForExit(of: id)
-        if hasTimedOut.withLock({ $0 }) { throw PluginError("The plugin took longer than \(Int(timeout)) seconds.") }
+        if hasTimedOut.withLock({ $0 }) { throw PluginError(Self.explain(timeout: timeout)) }
         guard status == 0 else { throw PluginError(Self.explain(errors, status: status)) }
         return output
     }
@@ -71,9 +78,15 @@ final class PluginProcess {
     }
 
     private func terminate() {
+        send(SIGTERM)
+        // Some programs ignore that, such as interactive shells.
+        DispatchQueue.global().asyncAfter(deadline: .now() + Self.grace) { self.send(SIGKILL) }
+    }
+
+    private func send(_ signal: Int32) {
         // Inside the lock, so the id can't belong to another program by now.
         state.withLock { state in
-            if let id = state.id { kill(-id, SIGTERM) }
+            if let id = state.id { kill(-id, signal) }
         }
     }
 
@@ -134,6 +147,10 @@ final class PluginProcess {
         _ = fcntl(pipe.fileDescriptor, F_SETNOSIGPIPE, 1)
         try? pipe.write(contentsOf: input)
         try? pipe.close()
+    }
+
+    private static func explain(timeout: Double) -> String {
+        "The plugin took longer than \(Int(timeout)) seconds."
     }
 
     private static func explain(_ errors: Data, status: Int32) -> String {

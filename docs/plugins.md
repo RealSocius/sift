@@ -76,6 +76,8 @@ One JSON object. Everything in it is optional.
 
 After an action, a `view` opens as a new page. Without one, the current page loads again, unless the action copied something. A submitted form closes, unless the message is a failure.
 
+To reload a page, Sift runs the call that opened it again: with <kbd>⌘</kbd> <kbd>R</kbd>, after `refresh`, and when the user comes back to it. It never does that for a page that a form or an action with `confirm` opened, so nothing starts twice. Give other actions a `confirm` too if repeating them would do harm.
+
 ### List
 
 | Key | Meaning |

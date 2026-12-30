@@ -24,7 +24,7 @@ struct PluginView: View {
     @ViewBuilder
     private var overlay: some View {
         switch model.overlay {
-        case .actions(let selection):
+        case .actions(_, let selection):
             ActionMenu(entries: menuEntries, selection: selection) { model.perform(at: $0) }
         case .confirmation(let action):
             PluginConfirmation(action: action)
@@ -36,7 +36,7 @@ struct PluginView: View {
 
 private extension PluginView {
     var menuEntries: [ActionMenu.Entry] {
-        (model.page?.actions ?? []).enumerated().map { index, action in
+        model.currentActions.enumerated().map { index, action in
             let standardKeys = ["↩", "⌘↩"]
             let keys = action.shortcut?.label ?? (index < standardKeys.count ? standardKeys[index] : nil)
             return ActionMenu.Entry(title: action.title, keys: keys)
@@ -136,7 +136,7 @@ private struct PluginStatusBar: View {
         if case .form(let form) = page.content {
             KeyHint(action: form.form.submit.title, keys: "⌘↩")
         } else if let first = page.actions.first {
-            if case .list = page.content { KeyHint(action: first.title) }
+            KeyHint(action: first.title)
             KeyHint(action: "Actions", keys: "⌘K")
         }
     }

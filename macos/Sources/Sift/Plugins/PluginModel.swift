@@ -6,7 +6,8 @@ import Observation
 final class PluginModel {
     /// What covers the page and takes the keys.
     enum Overlay {
-        case actions(selection: Int)
+        /// Keeps the actions, because the list below may change meanwhile.
+        case actions([PluginAction], selection: Int)
         case confirmation(PluginAction)
     }
 
@@ -55,16 +56,16 @@ final class PluginModel {
     }
 
     func toggleActions() {
-        if overlay == nil, page?.actions.isEmpty == false {
-            overlay = .actions(selection: 0)
+        if overlay == nil, let actions = page?.actions, !actions.isEmpty {
+            overlay = .actions(actions, selection: 0)
         } else {
             overlay = nil
         }
     }
 
     func moveActionSelection(by offset: Int) {
-        guard case .actions(let selection) = overlay, let count = page?.actions.count, count > 0 else { return }
-        overlay = .actions(selection: (selection + offset + count) % count)
+        guard case .actions(let actions, let selection) = overlay else { return }
+        overlay = .actions(actions, selection: (selection + offset + actions.count) % actions.count)
     }
 
     func dismissOverlay() {
@@ -74,14 +75,21 @@ final class PluginModel {
     /// Does what Return means while something covers the page.
     func acceptOverlay() {
         switch overlay {
-        case .actions(let selection): perform(at: selection)
+        case .actions(let actions, let selection): perform(actions[selection])
         case .confirmation(let action): carryOut(action)
         case nil: break
         }
     }
 
+    /// Those in the menu while it is open.
+    var currentActions: [PluginAction] {
+        if case .actions(let actions, _) = overlay { return actions }
+        return page?.actions ?? []
+    }
+
     func perform(at index: Int) {
-        guard let actions = page?.actions, actions.indices.contains(index) else { return }
+        let actions = currentActions
+        guard actions.indices.contains(index) else { return }
         perform(actions[index])
     }
 
@@ -99,7 +107,7 @@ final class PluginModel {
         run(call, title: model.form.submit.title) { [weak self] response in
             guard response.message?.style != .failure else { return }
             self?.leaveForm()
-            self?.follow(response, from: call)
+            self?.follow(response, from: call, canReload: false)
         }
     }
 
@@ -118,7 +126,9 @@ final class PluginModel {
         case .run(let arguments):
             guard let command = page?.call.command else { return }
             let call = PluginCall(command: command, arguments: arguments)
-            run(call, title: action.title) { [weak self] in self?.follow($0, from: call) }
+            run(call, title: action.title) { [weak self] in
+                self?.follow($0, from: call, canReload: action.confirm == nil)
+            }
         }
     }
 
@@ -145,11 +155,12 @@ final class PluginModel {
         }
     }
 
-    /// Shows the new page, or what changed on the current one.
-    private func follow(_ response: PluginResponse, from call: PluginCall) {
+    /// Shows the new page, or what changed on the current one. What the user
+    /// submitted or confirmed must not run again just to reload its page.
+    private func follow(_ response: PluginResponse, from call: PluginCall, canReload: Bool) {
         if let view = response.view {
-            push(PluginPage(call: call, content: view))
-            page?.resume(refresh: view.refresh)
+            push(PluginPage(call: call, content: view, canReload: canReload))
+            page?.resume()
         } else if response.copy == nil {
             page?.load()
         }

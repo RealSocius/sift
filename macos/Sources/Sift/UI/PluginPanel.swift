@@ -66,6 +66,7 @@ final class PluginPanel: FloatingPanel {
         switch Int(event.keyCode) {
         case kVK_DownArrow: model.moveActionSelection(by: 1)
         case kVK_UpArrow: model.moveActionSelection(by: -1)
+        case _ where isMenuOpen && performShortcut(event): break
         case kVK_Return, kVK_ANSI_KeypadEnter: model.acceptOverlay()
         case kVK_Escape: model.dismissOverlay()
         case _ where event.isShortcut("k", .command): model.dismissOverlay()
@@ -78,19 +79,39 @@ final class PluginPanel: FloatingPanel {
             model.toggleActions()
             return true
         }
-        let action = model.page?.actions.first { action in
+        if performShortcut(event) { return true }
+        guard Self.isReturn(event) else { return false }
+        model.perform(at: 0)
+        return true
+    }
+
+    /// What the keys do whether or not the menu is open. Not Return alone,
+    /// which depends on that.
+    private func performShortcut(_ event: NSEvent) -> Bool {
+        let index = model.currentActions.firstIndex { action in
             action.shortcut.map { event.isShortcut($0.character, $0.modifiers) } ?? false
         }
-        guard let action else { return false }
-        model.perform(action)
+        if let index {
+            model.perform(at: index)
+            return true
+        }
+        guard Self.isReturn(event), event.modifierFlags.contains(.command) else { return false }
+        model.perform(at: 1)
         return true
+    }
+
+    private var isMenuOpen: Bool {
+        if case .actions = model.overlay { true } else { false }
+    }
+
+    private static func isReturn(_ event: NSEvent) -> Bool {
+        [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode))
     }
 
     private func handleListKey(_ event: NSEvent, in list: PluginListModel) -> Bool {
         switch Int(event.keyCode) {
         case kVK_DownArrow: list.moveSelection(by: 1)
         case kVK_UpArrow: list.moveSelection(by: -1)
-        case kVK_Return, kVK_ANSI_KeypadEnter: model.perform(at: event.modifierFlags.contains(.command) ? 1 : 0)
         default: return false
         }
         return true
@@ -113,8 +134,7 @@ final class PluginPanel: FloatingPanel {
 
     /// Return alone starts a new line in some fields.
     private func handleFormKey(_ event: NSEvent) -> Bool {
-        guard [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode)),
-              event.modifierFlags.contains(.command) else { return false }
+        guard Self.isReturn(event), event.modifierFlags.contains(.command) else { return false }
         model.submit()
         return true
     }

@@ -266,7 +266,7 @@ impl Engine {
         const MAX_SETTINGS: usize = 2;
         settings.truncate(MAX_SETTINGS.min(limit));
         let limit = limit - settings.len();
-        const MAX_COMMANDS: usize = 6;
+        const MAX_COMMANDS: usize = 3;
         commands.truncate(MAX_COMMANDS.min(limit));
         let limit = limit - commands.len();
         let [app_count, folder_count, file_count] =
@@ -557,6 +557,16 @@ mod tests {
 
     fn clipboard_command() -> Command {
         Command { name: "Clipboard History".into(), other_names: vec![], id: "sift:clipboard-history".into() }
+    }
+
+    #[test]
+    fn commands_leave_room_for_apps() {
+        let mut engine = engine(&["GitHub Desktop", "GitKraken", "Git Tower", "GitUp"]);
+        let command = |id: u8| Command { name: format!("Command {id}"), other_names: vec!["GitHub".into()], id: id.to_string() };
+        engine.set_commands((0..6).map(command).collect());
+        let listed = listed(&engine, "git", &[item("git.md", "/git.md")], 9);
+        assert_eq!(listed.iter().filter(|name| name.starts_with("app ")).count(), 4);
+        assert!(listed.contains(&"file git.md".to_string()));
     }
 
     #[test]

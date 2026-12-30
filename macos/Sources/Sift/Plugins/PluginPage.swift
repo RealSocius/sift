@@ -11,6 +11,8 @@ final class PluginPage: Identifiable {
     }
 
     let call: PluginCall
+    /// False if running the call again would repeat what the user agreed to once.
+    private let canReload: Bool
     private(set) var content: Content?
     private(set) var isLoading = false
     private(set) var errorMessage: String?
@@ -19,10 +21,14 @@ final class PluginPage: Identifiable {
     @ObservationIgnored var onResponse: (PluginResponse) -> Void = { _ in }
     @ObservationIgnored private var process: PluginProcess?
     @ObservationIgnored private var nextLoad: DispatchWorkItem?
+    /// Seconds between loads, as the plugin last asked for.
+    @ObservationIgnored private var refresh: Double?
 
     /// `content` is shown until the plugin answers, if there is one from before.
-    init(call: PluginCall, content: PluginContent? = nil) {
+    init(call: PluginCall, content: PluginContent? = nil, canReload: Bool = true) {
         self.call = call
+        self.canReload = canReload
+        refresh = content?.refresh
         if let content { show(content) }
     }
 
@@ -45,6 +51,7 @@ final class PluginPage: Identifiable {
     }
 
     func load() {
+        guard canReload else { return }
         stop()
         isLoading = true
         process = call.start { [weak self] result in
@@ -55,16 +62,18 @@ final class PluginPage: Identifiable {
                 errorMessage = nil
                 if let view = response.view { show(view) }
                 onResponse(response)
-                scheduleLoad(after: response.view?.refresh)
+                refresh = response.view?.refresh
             case .failure(let error):
                 errorMessage = error.localizedDescription
             }
+            // After a failure too, which may only be a lost connection.
+            scheduleLoad()
         }
     }
 
     /// Keeps the page up to date from now on, without loading it first.
-    func resume(refresh: Double?) {
-        scheduleLoad(after: refresh)
+    func resume() {
+        scheduleLoad()
     }
 
     func stop() {
@@ -82,11 +91,11 @@ final class PluginPage: Identifiable {
         }
     }
 
-    private func scheduleLoad(after seconds: Double?) {
-        guard let seconds else { return }
+    private func scheduleLoad() {
+        guard canReload, let refresh else { return }
         let next = DispatchWorkItem { [weak self] in self?.load() }
         nextLoad = next
         // A plugin that asks for less would run all the time.
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(seconds, 1), execute: next)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(refresh, 1), execute: next)
     }
 }
