@@ -10,18 +10,25 @@ struct PluginAction: Decodable {
     }
 
     let title: String
+    /// Name of an SF Symbol. Makes it a button on a widget.
+    let icon: String?
+    /// Whether Return runs it on a widget, wherever its button is.
+    let isDefault: Bool
     let shortcut: PluginShortcut?
     /// Asked before the action runs.
     let confirm: String?
     let effect: Effect
 
-    private enum CodingKeys: CodingKey {
-        case title, shortcut, confirm, open, copy, run
+    private enum CodingKeys: String, CodingKey {
+        case title, icon, shortcut, confirm, open, copy, run
+        case isDefault = "default"
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         title = try container.decode(String.self, forKey: .title)
+        icon = try container.decodeIfPresent(String.self, forKey: .icon)
+        isDefault = try container.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
         shortcut = try container.decodeIfPresent(PluginShortcut.self, forKey: .shortcut)
         confirm = try container.decodeIfPresent(String.self, forKey: .confirm)
         if let url = try container.decodeIfPresent(URL.self, forKey: .open) {

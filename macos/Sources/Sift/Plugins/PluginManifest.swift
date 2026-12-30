@@ -13,14 +13,18 @@ struct PluginManifest: Decodable {
 
     let name: String
     let commands: [Command]
+    /// Described like commands, but Sift runs them itself if the user turns them on.
+    let widgets: [Command]?
 
     static func read(_ data: Data) throws -> PluginManifest {
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
-        guard Set(manifest.commands.map(\.id)).count == manifest.commands.count else {
-            throw PluginError("Two commands have the same id.")
-        }
-        guard manifest.commands.allSatisfy({ !$0.run.isEmpty }) else {
-            throw PluginError("A command has nothing to run.")
+        for (kind, commands) in [("command", manifest.commands), ("widget", manifest.widgets ?? [])] {
+            guard Set(commands.map(\.id)).count == commands.count else {
+                throw PluginError("Two \(kind)s have the same id.")
+            }
+            guard commands.allSatisfy({ !$0.run.isEmpty }) else {
+                throw PluginError("A \(kind) has nothing to run.")
+            }
         }
         return manifest
     }
@@ -40,9 +44,9 @@ struct InstalledPlugin: Identifiable {
     var id: String { folder.lastPathComponent }
 }
 
-/// A command of a plugin, ready to run.
+/// A command or widget of a plugin, ready to run.
 struct PluginCommand: Hashable {
-    /// Tells apart commands of different plugins.
+    /// Tells apart those of different plugins.
     let id: String
     let name: String
     let pluginName: String

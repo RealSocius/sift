@@ -25,7 +25,7 @@ struct PluginView: View {
     private var overlay: some View {
         switch model.overlay {
         case .actions(_, let selection):
-            ActionMenu(entries: menuEntries, selection: selection) { model.perform(at: $0) }
+            ActionMenu(entries: model.currentActions.menuEntries, selection: selection) { model.perform(at: $0) }
         case .confirmation(let action):
             PluginConfirmation(action: action)
         case nil:
@@ -34,9 +34,9 @@ struct PluginView: View {
     }
 }
 
-private extension PluginView {
+extension [PluginAction] {
     var menuEntries: [ActionMenu.Entry] {
-        model.currentActions.enumerated().map { index, action in
+        enumerated().map { index, action in
             let standardKeys = ["↩", "⌘↩"]
             let keys = action.shortcut?.label ?? (index < standardKeys.count ? standardKeys[index] : nil)
             return ActionMenu.Entry(title: action.title, keys: keys)
@@ -53,7 +53,7 @@ private struct PluginPageView: View {
     var body: some View {
         VStack(spacing: 0) {
             if case .list(let model) = page.content {
-                PluginListView(model: model, onBack: onBack, onPerform: onPerform)
+                PluginListView(model: model, symbol: page.call.command.symbol, onBack: onBack, onPerform: onPerform)
             } else {
                 header
                 other
@@ -93,6 +93,15 @@ private struct PluginPageView: View {
     }
 }
 
+struct PluginMessageView: View {
+    let message: PluginMessage
+
+    var body: some View {
+        Label(message.text, systemImage: message.style == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
+            .foregroundStyle(message.style == .success ? .green : .red)
+    }
+}
+
 private struct PluginStatusBar: View {
     let model: PluginModel
     let page: PluginPage
@@ -113,8 +122,7 @@ private struct PluginStatusBar: View {
                 Text("\(title)…")
             }
         } else if let message = model.message {
-            Label(message.text, systemImage: message.style == .success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .foregroundStyle(message.style == .success ? .green : .red)
+            PluginMessageView(message: message)
         } else if let errorMessage = page.errorMessage, page.content != nil {
             Label(errorMessage, systemImage: "xmark.circle.fill").foregroundStyle(.red)
         } else if page.isLoading {
