@@ -2,6 +2,8 @@
 
 use std::{fs, path::Path};
 
+use crate::matching::fold;
+
 /// A folder with the files of a repository: the main one or a worktree.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Checkout {
@@ -30,6 +32,14 @@ impl Checkout {
             Some(repository) => Self { worktree: Some(shorten(&folder, &repository)), repository, root },
             None => Self { repository: folder, worktree: None, root },
         })
+    }
+
+    /// What the user may type to find it, prepared for matching.
+    pub(crate) fn names(&self) -> String {
+        match &self.worktree {
+            Some(worktree) => fold(&format!("{}-{worktree}", self.repository)),
+            None => fold(&self.repository),
+        }
     }
 }
 

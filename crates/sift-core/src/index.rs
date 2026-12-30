@@ -20,7 +20,7 @@ use memchr::{memchr, memmem, memrchr};
 use crate::{
     engine::Item,
     git::Checkout,
-    matching::{FileGuess, file_score, fold},
+    matching::{FileQuery, fold},
 };
 
 /// Can't occur in a file name.
@@ -445,19 +445,19 @@ fn in_parallel<'a>(
 
 /// Names that contain what was typed.
 fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
-    // Every match contains the longest word, and few other names do.
-    let longest = query.split_whitespace().max_by_key(|word| word.len()).unwrap_or_default();
-    let finder = memmem::Finder::new(longest);
     let mut found = Found::default();
-    for (index, Visited { folder, .. }) in (first..).zip(visited) {
-        if let Some(score) = file_score(query, &folder.folded) {
-            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
-        }
-        folder.files.find(&finder, |file, folded| {
-            if let Some(score) = file_score(query, folded) {
-                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+    for (first, folders, query) in by_checkout(query, visited, first) {
+        let finder = memmem::Finder::new(query.longest_word());
+        for (index, Visited { folder, .. }) in (first..).zip(folders) {
+            if let Some(score) = query.score(&folder.folded) {
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
             }
-        });
+            folder.files.find(&finder, |file, folded| {
+                if let Some(score) = query.score(folded) {
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+                }
+            });
+        }
     }
     found
 }
@@ -465,18 +465,33 @@ fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Fo
 /// Names that resemble what was typed.
 fn guesses<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
     let mut found = Found::default();
-    let Some(mut guess) = FileGuess::new(query) else { return found };
-    for (index, Visited { folder, .. }) in (first..).zip(visited) {
-        if let Some(score) = guess.score(&folder.folded) {
-            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
-        }
-        for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
-            if let Some(score) = guess.score(folded) {
-                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+    for (first, folders, query) in by_checkout(query, visited, first) {
+        let Some(mut guess) = query.guess() else { continue };
+        for (index, Visited { folder, .. }) in (first..).zip(folders) {
+            if let Some(score) = guess.score(&folder.folded) {
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
+            }
+            for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
+                if let Some(score) = guess.score(folded) {
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+                }
             }
         }
     }
     found
+}
+
+/// Neighboring folders of the same checkout, with the index of the first and
+/// what to look for in them.
+fn by_checkout<'v, 'a, 'q>(
+    query: &'q str, visited: &'v [Visited<'a>], first: usize,
+) -> impl Iterator<Item = (usize, &'v [Visited<'a>], FileQuery<'q>)> {
+    let is_same = |a: &Visited, b: &Visited| a.checkout.map(std::ptr::from_ref) == b.checkout.map(std::ptr::from_ref);
+    visited.chunk_by(is_same).scan(first, move |next, folders| {
+        let first = std::mem::replace(next, *next + folders.len());
+        let names = folders[0].checkout.map(Checkout::names);
+        Some((first, folders, FileQuery::new(query, names.as_deref())))
+    })
 }
 
 fn list(path: &str, rules: &IndexRules) -> io::Result<Listing> {
@@ -701,12 +716,13 @@ pub(crate) mod tests {
         let disk = Disk::new("checkouts", &["app/.git/worktrees/one/x", "app/src/main.rs", "app-one/src/main.rs", "main.rs"]);
         fs::write(disk.path("app/.git/worktrees/one/commondir"), "../..").unwrap();
         let index = disk.index();
-        let worktree = || index.search("app-one", 1)[0].checkout.clone().and_then(|checkout| checkout.worktree);
-        assert_eq!(worktree(), None);
+        assert_eq!(found(&disk, &index, "one main"), Vec::<String>::new());
         fs::write(disk.path("app-one/.git"), "gitdir: ../app/.git/worktrees/one").unwrap();
         index.update(&[disk.path("app-one")], false);
-        assert_eq!(worktree().as_deref(), Some("one"));
-        assert_eq!(index.get(&disk.path("app-one/src/main.rs")).unwrap().checkout.unwrap().repository, "app");
+        assert_eq!(found(&disk, &index, "one main"), ["app-one/src/main.rs"]);
+        assert_eq!(found(&disk, &index, "one mian.rs"), ["app-one/src/main.rs"]);
+        assert_eq!(found(&disk, &index, "app main"), ["app/src/main.rs", "app-one/src/main.rs"]);
+        assert_eq!(found(&disk, &index, "main").len(), 3);
         let file = std::env::temp_dir().join(format!("sift-checkouts-{}.index", std::process::id()));
         index.save(&file).unwrap();
         let loaded = FileIndex::new(vec![disk.0.clone()], index.rules.clone());

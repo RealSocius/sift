@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, git::Checkout, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, git::Checkout, matching::{fold, is_confident, is_exact, is_typo, FileQuery, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -219,14 +219,14 @@ impl Engine {
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
         let mut files_lead = false;
-        let mut found = score_files(files, |name| file_score(&typed, name));
+        let mut found = score_files(files, &typed, |query, name| query.score(name));
         // Guesses only help if nothing else fits.
         let is_sure = calculation.is_some()
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
-        if let Some(mut guess) = FileGuess::new(&typed).filter(|_| found.is_empty() && !is_sure) {
-            found = score_files(files, |name| guess.score(name));
+        if found.is_empty() && !is_sure {
+            found = score_files(files, &typed, |query, name| query.guess()?.score(name));
             // Otherwise vaguely similar folders would stand above the file that was meant.
             let has_typo = |is_folder| found.iter().any(|(score, file)| file.is_folder == is_folder && is_typo(*score));
             files_lead = has_typo(false) && !has_typo(true);
@@ -297,9 +297,15 @@ impl Engine {
     }
 }
 
-/// `score` gets names prepared for matching.
-fn score_files(files: &[Item], mut score: impl FnMut(&str) -> Option<f64>) -> Vec<(f64, &Item)> {
-    files.iter().filter_map(|file| Some((score(&fold(&file.name))?, file))).collect()
+/// `score` gets names prepared for matching, as `typed` must be.
+fn score_files<'a>(files: &'a [Item], typed: &str, score: impl Fn(FileQuery, &str) -> Option<f64>) -> Vec<(f64, &'a Item)> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let checkout = file.checkout.as_ref().map(Checkout::names);
+            Some((score(FileQuery::new(typed, checkout.as_deref()), &fold(&file.name))?, file))
+        })
+        .collect()
 }
 
 /// Moves the item that `is_pinned` accepts to the front. Returns whether there
