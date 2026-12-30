@@ -5,7 +5,7 @@ import os
 ///
 /// Programs normally share the permissions of the app that starts them, such
 /// as Full Disk Access. Foundation's Process can't prevent that.
-final class PluginProcess {
+final class ConfinedProcess {
     private struct State {
         /// Nil before it starts and after it ends.
         var id: pid_t?
@@ -71,6 +71,24 @@ final class PluginProcess {
         return output
     }
 
+    /// Starts a program that keeps running, and returns what to write to and to
+    /// read from. It ends when `cancel` is called or its input closes.
+    func open(
+        _ arguments: [String], in folder: URL, environment: [String: String]
+    ) throws -> (input: FileHandle, output: FileHandle) {
+        let standardInput = Pipe(), standardOutput = Pipe()
+        let id = try start(
+            arguments, in: folder, environment: environment,
+            streams: [standardInput.fileHandleForReading, standardOutput.fileHandleForWriting, .nullDevice]
+        )
+        // Collects it once it has ended.
+        DispatchQueue.global(qos: .utility).async { _ = self.waitForExit(of: id) }
+        try standardInput.fileHandleForReading.close()
+        try standardOutput.fileHandleForWriting.close()
+        Self.ignoreClosedPipe(standardInput.fileHandleForWriting)
+        return (standardInput.fileHandleForWriting, standardOutput.fileHandleForReading)
+    }
+
     /// Ends the program and everything it started.
     func cancel() {
         state.withLock { $0.isCancelled = true }
@@ -94,7 +112,7 @@ final class PluginProcess {
         _ arguments: [String], in folder: URL, environment: [String: String], streams: [FileHandle]
     ) throws -> pid_t {
         guard let disclaim = Self.disclaim else {
-            throw PluginError("This version of macOS doesn’t let Sift run plugins safely.")
+            throw PluginError("This version of macOS doesn’t let Sift run other programs safely.")
         }
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
@@ -107,7 +125,7 @@ final class PluginProcess {
         var noSignals = sigset_t()
         sigemptyset(&noSignals)
         posix_spawnattr_setsigmask(&attributes, &noSignals)
-        guard disclaim(&attributes, 1) == 0 else { throw PluginError("Sift couldn’t limit what the plugin may do.") }
+        guard disclaim(&attributes, 1) == 0 else { throw PluginError("Sift couldn’t limit what the program may do.") }
 
         var fileActions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&fileActions)
@@ -117,7 +135,7 @@ final class PluginProcess {
         }
         posix_spawn_file_actions_addchdir_np(&fileActions, folder.path)
 
-        // env looks the program up in the plugin's own search path.
+        // env looks the program up in its own search path.
         let command = (["/usr/bin/env"] + arguments).map { strdup($0) } + [nil]
         let variables = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { (command + variables).forEach { free($0) } }
@@ -142,9 +160,13 @@ final class PluginProcess {
         return status
     }
 
-    private static func write(_ input: Data, to pipe: FileHandle) {
-        // A program may end without reading, which must not end Sift too.
+    /// A program may end without reading, which must not end Sift too.
+    private static func ignoreClosedPipe(_ pipe: FileHandle) {
         _ = fcntl(pipe.fileDescriptor, F_SETNOSIGPIPE, 1)
+    }
+
+    private static func write(_ input: Data, to pipe: FileHandle) {
+        ignoreClosedPipe(pipe)
         try? pipe.write(contentsOf: input)
         try? pipe.close()
     }

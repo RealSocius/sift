@@ -9,7 +9,7 @@ enum PluginEnvironment {
     private static let path: String = {
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
         do {
-            let output = try PluginProcess().run(
+            let output = try ConfinedProcess().run(
                 // Interactive, because many people set it in .zshrc.
                 [shell, "-lic", "/usr/bin/printenv PATH"], in: FileManager.default.homeDirectoryForCurrentUser,
                 environment: common.merging(["PATH": fallbackPath]) { $1 }, timeout: 10

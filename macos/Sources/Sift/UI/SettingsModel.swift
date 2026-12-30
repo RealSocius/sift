@@ -17,6 +17,7 @@ final class SettingsModel {
     let usageClearing: HistoryClearing
     let clipboardClearing: HistoryClearing
     let updater = Updater()
+    let quickAI = QuickAISettingsModel()
     let indexer: FileIndexer
     let clipboard: ClipboardRecorder
     let plugins: PluginLibrary
@@ -47,6 +48,7 @@ final class SettingsModel {
         clipboardShortcut.refresh()
         clipboard.refresh()
         plugins.reload()
+        quickAI.refresh()
     }
 
     func openPluginFolder() {
@@ -114,5 +116,6 @@ final class SettingsModel {
         cancelRecording()
         usageClearing.reset()
         clipboardClearing.reset()
+        quickAI.windowClosed()
     }
 }

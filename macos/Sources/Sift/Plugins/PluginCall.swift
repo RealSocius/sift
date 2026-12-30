@@ -11,8 +11,8 @@ struct PluginCall: Hashable {
     var values: [String: PluginValue] = [:]
 
     /// Calls `onResponse` on the main thread, unless the returned process is cancelled.
-    func start(onResponse: @escaping (Result<PluginResponse, Error>) -> Void) -> PluginProcess {
-        let process = PluginProcess()
+    func start(onResponse: @escaping (Result<PluginResponse, Error>) -> Void) -> ConfinedProcess {
+        let process = ConfinedProcess()
         DispatchQueue.global(qos: .userInitiated).async {
             let response = Result { try respond(with: process) }
             DispatchQueue.main.async {
@@ -22,7 +22,7 @@ struct PluginCall: Hashable {
         return process
     }
 
-    private func respond(with process: PluginProcess) throws -> PluginResponse {
+    private func respond(with process: ConfinedProcess) throws -> PluginResponse {
         let output = try process.run(
             command.run + arguments, in: command.folder, environment: PluginEnvironment.variables(for: command),
             input: JSONEncoder().encode(["values": values]), timeout: Self.timeout

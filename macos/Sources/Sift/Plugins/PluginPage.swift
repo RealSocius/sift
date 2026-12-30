@@ -19,7 +19,7 @@ final class PluginPage: Identifiable {
 
     /// Called with everything the plugin answers when it loads.
     @ObservationIgnored var onResponse: (PluginResponse) -> Void = { _ in }
-    @ObservationIgnored private var process: PluginProcess?
+    @ObservationIgnored private var process: ConfinedProcess?
     @ObservationIgnored private var nextLoad: DispatchWorkItem?
     /// Seconds between loads, as the plugin last asked for.
     @ObservationIgnored private var refresh: Double?

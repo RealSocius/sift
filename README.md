@@ -24,11 +24,12 @@
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
+- **Answers questions.** Type one, press <kbd>⇥</kbd>, and Claude answers right there, through Claude Code or your own API key.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
 - **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
-- **Stays private.** No account, no cloud, no tracking. Sift itself goes online only when you check for updates.
+- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something or check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
 Sift is in early development.
@@ -93,7 +94,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | Copy the path of the app, file, or folder |
 | <kbd>⌘</kbd> <kbd>K</kbd> | Show everything you can do with the result |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>F</kbd> | Make the result a favorite, or no longer one |
-| <kbd>⇥</kbd> | Complete a path you're typing |
+| <kbd>⇥</kbd> | Complete a path you're typing, or ask Claude anything else |
 | <kbd>esc</kbd> | Close Sift |
 | <kbd>⌘</kbd> <kbd>,</kbd> | Open the settings |
 
@@ -105,6 +106,28 @@ Before you type, Sift shows your favorites and the last three things you opened 
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
   <img src="docs/images/start-light.png" width="700" alt="Sift showing two favorites and three recent apps before anything is typed">
 </picture>
+
+### Quick AI
+
+Type a question and press <kbd>⇥</kbd>. The answer appears as Claude writes it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-ai-dark.png">
+  <img src="docs/images/quick-ai-light.png" width="640" alt="Sift showing Claude's answers to a question and a follow-up">
+</picture>
+
+| Press | To |
+|---|---|
+| <kbd>↩</kbd> | Ask what you typed next, or copy the answer and close Sift |
+| <kbd>↑</kbd> <kbd>↓</kbd> | Scroll |
+| <kbd>esc</kbd> | Go back to searching |
+
+Answers come through one of these, which you choose in the settings:
+
+- **Claude Code**, with the account you're signed in to there. This is the default and needs the [`claude` command](https://code.claude.com/docs/en/setup).
+- **Your own [Anthropic API key](https://platform.claude.com/settings/keys)**, which Sift keeps in your keychain.
+
+You can also choose the model, or turn Quick AI off.
 
 ### Clipboard history
 
@@ -164,6 +187,12 @@ Sift also keeps the names of your files and folders, but not their contents, in 
 
 Plugins can keep data in `plugins` in the same folder. What they store there is up to them.
 
+### What does Quick AI send?
+
+Your question, the earlier ones in the same conversation with their answers, and today's date, to Anthropic, when you press <kbd>⇥</kbd> or <kbd>↩</kbd>. Nothing is sent as you type, but Sift may already start Claude Code in the background once you've typed two words, so that the answer comes sooner. That can contact Anthropic, without your question. Claude can't see or change your files, and Claude Code doesn't get the access you gave Sift, such as Full Disk Access. Sift forgets a conversation when you close it, or three minutes after you click away.
+
+If you added an API key, it stays in your keychain until you remove it in the settings, so do that before you uninstall Sift. After an update, macOS may ask whether Sift may still use it.
+
 ### How do I uninstall it?
 
 Turn off **Launch at login** in the settings, quit Sift from the menu bar or its settings, and move it to the Trash. To remove your history too, delete `~/Library/Application Support/Sift`.
@@ -191,6 +220,7 @@ cargo test          # Test the core
 # Print results and timings without the interface. Only --dev builds can.
 ./scripts/build.sh --dev
 build/Sift.app/Contents/MacOS/Sift --query "safari"
+build/Sift.app/Contents/MacOS/Sift --ask "What is the capital of Australia?"
 ```
 
 Found a bug or missing something? [Open an issue](https://github.com/vincenzoauricchio/sift/issues).
@@ -211,10 +241,11 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Clipboard history
 - [x] Favorites and recent items
 - [x] Fuzzy file search
+- [x] Quick answers from Claude
 - [x] Plugins
 - [ ] Notarized download
 
-Not planned: AI chat, snippets, sync, or other platforms.
+Not planned: snippets, sync, or other platforms.
 
 ## License
 

@@ -45,6 +45,32 @@ if let flag = CommandLine.arguments.firstIndex(of: "--query") {
     print("\(apps.count) apps in \(discovery), \(pages.count) settings in \(settings), \(files.count) files in \(spotlight), ranking \(search)")
     exit(0)
 }
+
+// `Sift --ask <question>` prints the answer and timings, with a second between
+// getting ready and asking, as if someone were typing.
+if let flag = CommandLine.arguments.firstIndex(of: "--ask") {
+    let question = CommandLine.arguments.dropFirst(flag + 1).joined(separator: " ")
+    let conversation = Conversations.make(provider: .saved, model: .saved)
+    conversation.prepare()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        let started = ContinuousClock.now
+        var first: Duration?
+        conversation.ask(question) { event in
+            switch event {
+            case .text(let text):
+                first = first ?? ContinuousClock.now - started
+                print(text, terminator: "")
+            case .finished:
+                print("\nFirst words after \(first.map(String.init(describing:)) ?? "-"), all after \(ContinuousClock.now - started)")
+                exit(0)
+            case .failed(let error):
+                print("Failed: \(error)")
+                exit(1)
+            }
+        }
+    }
+    RunLoop.main.run()
+}
 #endif
 
 // `Sift --launch-at-login on|off` does the same as the setting.
