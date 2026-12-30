@@ -5,6 +5,8 @@ struct PanelSearchField: View {
     static let height: CGFloat = 54
 
     var symbol = "magnifyingglass"
+    /// Shows a button to go back instead of the symbol.
+    var onBack: (() -> Void)?
     let prompt: String
     @Binding var text: String
     var isSearching = false
@@ -12,10 +14,14 @@ struct PanelSearchField: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 26)
+            if let onBack {
+                PanelButton(symbol: "chevron.left", label: "Back", onPress: onBack)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26)
+            }
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
@@ -35,6 +41,27 @@ struct PanelSearchField: View {
         .frame(height: Self.height)
         .overlay(alignment: .bottom) { Divider() }
         .onAppear { isFocused = true }
+    }
+}
+
+struct PanelButton: View {
+    let symbol: String
+    let label: String
+    let onPress: () -> Void
+
+    var body: some View {
+        Button(action: onPress) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 

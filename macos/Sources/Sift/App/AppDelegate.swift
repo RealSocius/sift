@@ -8,12 +8,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let engine = UsageHistory.makeEngine()
     private let indexer = FileIndexer()
     private let clipboard = ClipboardRecorder()
-    private lazy var searchModel = SearchModel(engine: engine, indexer: indexer)
+    private let plugins = PluginLibrary()
+    private lazy var searchModel = SearchModel(engine: engine, indexer: indexer, plugins: plugins)
     private lazy var searchPanel = SearchPanel(model: searchModel)
     private lazy var clipboardPanel = ClipboardPanel(model: ClipboardModel(recorder: clipboard))
+    private lazy var pluginPanel = PluginPanel(model: PluginModel()) { [weak self] in self?.searchPanel.show() }
     private lazy var settings = SettingsWindow(
         model: SettingsModel(
-            engine: engine, indexer: indexer, clipboard: clipboard,
+            engine: engine, indexer: indexer, clipboard: clipboard, plugins: plugins,
             register: { [weak self] action, shortcut in self?.register(shortcut, for: action) ?? false },
             onMenuBarChanged: { [weak self] in self?.updateStatusItem() }
         )
@@ -33,8 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ClipboardSetting.isOn { _ = register(.saved(for: .clipboard), for: .clipboard) }
         clipboard.refresh()
         clipboard.startCleanup()
-        engine.setCommands(commands: BuiltInCommand.all)
         engine.setPackages(extensions: ClutterFilter.indexRules(home: NSHomeDirectory()).packages)
+        if PluginSetting.isOn { PluginEnvironment.prepare() }
         searchModel.onCommand = { [weak self] in self?.run($0) }
         logger.info("Full Disk Access: \(FullDiskAccess.isGranted)")
         let scan = { [engine] in
@@ -77,11 +79,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.show()
     }
 
-    private func run(_ command: BuiltInCommand) {
+    private func run(_ command: LauncherCommand) {
         switch command {
-        case .clipboardHistory where ClipboardSetting.isOn: clipboardPanel.show()
+        case .builtIn(.clipboardHistory) where ClipboardSetting.isOn: clipboardPanel.show()
         // That is where to turn it on.
-        case .clipboardHistory: settings.show()
+        case .builtIn(.clipboardHistory): settings.show()
+        case .plugin(let command): pluginPanel.show(command)
         }
     }
 

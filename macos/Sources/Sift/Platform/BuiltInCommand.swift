@@ -5,7 +5,7 @@ enum BuiltInCommand: String, CaseIterable {
     case clipboardHistory = "sift:clipboard-history"
 
     static var all: [Command] {
-        allCases.map { Command(name: $0.name, id: $0.rawValue) }
+        allCases.map { Command(name: $0.name, otherNames: [], id: $0.rawValue) }
     }
 
     private var name: String {

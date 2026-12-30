@@ -26,8 +26,9 @@
 - **Calculates** right in the search bar and copies the result.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
+- **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
-- **Stays private.** No account, no cloud, no tracking. Sift goes online only when you check for updates.
+- **Stays private.** No account, no cloud, no tracking. Sift itself goes online only when you check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
 Sift is in early development.
@@ -124,6 +125,17 @@ If macOS asks whether Sift may read the clipboard, allow it permanently in Syste
 
 To paste, Sift needs Accessibility access, which you can allow at the bottom of the clipboard history or in the settings. If pasting stops working after an update, remove Sift from the list in System Settings → Privacy & Security → Accessibility, then allow it again. macOS may treat the update as a different app, because Sift isn't signed with an Apple developer certificate.
 
+### Plugins
+
+A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json` and a program in any language. Turn on **Allow plugins** in the settings, then search for its commands by their name or the plugin's. [How to write one](docs/plugins.md).
+
+Plugins are programs like any other: they can read your files and go online. Only add those you trust. They don't get the access you gave Sift itself, such as Full Disk Access.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/plugin-dark.png">
+  <img src="docs/images/plugin-light.png" width="640" alt="An example plugin that lists code reviews with their state">
+</picture>
+
 ### Settings
 
 In the settings you can change the shortcuts, launch Sift at login, choose what the search shows, set up the clipboard history, and clear what Sift remembers. They're also in the menu bar, under the magnifying glass. You can hide that icon in the settings; then quit Sift there too.
@@ -149,6 +161,8 @@ If you turn on the clipboard history, Sift also stores the text and images you c
 Sift also ignores everything you copy in the apps under **Ignored apps** in the settings. Common password managers are there from the start. Add others you copy secrets in, such as your terminal. Secrets you copy anywhere else, such as in a browser, are stored like any other text.
 
 Sift also keeps the names of your files and folders, but not their contents, in `files.index` in the same folder, so that searching is fast right after it starts. Only your user account can read the file, and Time Machine doesn't back it up. Sift deletes it when you turn off file search or set **File index** to **Spotlight**.
+
+Plugins can keep data in `plugins` in the same folder. What they store there is up to them.
 
 ### How do I uninstall it?
 
@@ -197,9 +211,10 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Clipboard history
 - [x] Favorites and recent items
 - [x] Fuzzy file search
+- [x] Plugins
 - [ ] Notarized download
 
-Not planned: AI chat, plugins, snippets, sync, or other platforms.
+Not planned: AI chat, snippets, sync, or other platforms.
 
 ## License
 
