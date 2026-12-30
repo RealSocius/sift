@@ -190,8 +190,8 @@ impl Engine {
     /// first and at most `limit` results in all. What the user keeps picking
     /// for this very search leads, along with its group. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
-    /// from an earlier query are fine. A web search comes last, or first if
-    /// nothing else is likely to be what the user means.
+    /// from an earlier query are fine. A web search is among
+    /// the first five, and leads if nothing else is likely to be what the user means.
     pub fn search(&self, input: &str, files: &[Item], limit: usize, now: i64) -> Vec<SearchResult> {
         let calculation = calculator::evaluate(input).map(|value| SearchResult::Calculation {
             value: calculator::format(value),
@@ -310,10 +310,21 @@ impl Engine {
         }
         let mut results: Vec<SearchResult> = calculation.into_iter().chain(results).collect();
         if offers_web_search {
-            results.insert(if is_meant { results.len() } else { 0 }, SearchResult::WebSearch);
+            results.insert(if is_meant { web_search_place(&results) } else { 0 }, SearchResult::WebSearch);
         }
         results
     }
+}
+
+/// Where a web search is always in sight among `results` without leading: as low
+/// as possible in the first five, but between two groups if one ends there.
+fn web_search_place(results: &[SearchResult]) -> usize {
+    const LOWEST: usize = 4;
+    if results.len() <= LOWEST {
+        return results.len();
+    }
+    let is_between_groups = |&place: &usize| discriminant(&results[place - 1]) != discriminant(&results[place]);
+    (1..=LOWEST).rev().find(is_between_groups).unwrap_or(LOWEST)
 }
 
 /// `score` gets names prepared for matching.
@@ -550,8 +561,8 @@ mod tests {
         let files = [item("package.json", "/package.json"), item("old-weatherman.txt", "/old-weatherman.txt")];
         for query in ["safa", "sfaari", "vsc", "clipb", "2+2", "package", "json package"] {
             let listed = listed(&engine, query, &files, 9);
-            assert_ne!(listed[0], "web", "{query}");
             assert_eq!(listed.last().unwrap(), "web", "{query}");
+            assert!(listed.len() > 1, "{query}");
         }
         for query in ["wetter", "weatherman", "kino", "how to center a div", "weather berlin", "atherman", "x"] {
             assert_eq!(listed(&engine, query, &files, 9)[0], "web", "{query}");
@@ -565,6 +576,28 @@ mod tests {
             engine.record_use(&app_path("Kindle"), "kino", 0).unwrap();
         }
         assert_eq!(listed(&engine, "kino", &[], 9), ["app Kindle", "web"]);
+    }
+
+    #[test]
+    fn web_search_is_always_in_the_first_five() {
+        let names = ["Note 1", "Note 2", "Note 3", "Note 4", "Note 5", "Note 6"];
+        let files = [folder("notebook", "/notebook"), item("note.txt", "/note.txt"), item("notes.md", "/notes.md")];
+        let place = |apps: usize, files: &[Item]| {
+            let mut engine = engine(&names[..apps]);
+            engine.set_offers_web_search(true);
+            let listed = listed(&engine, "note", files, 9);
+            assert_eq!(listed.len(), (apps + files.len() + 1).min(9));
+            listed.iter().position(|name| name == "web").unwrap() + 1
+        };
+        // Last if there is little else.
+        assert_eq!(place(1, &[]), 2);
+        assert_eq!(place(1, &files), 5);
+        // Between two groups.
+        assert_eq!(place(2, &files), 4);
+        assert_eq!(place(4, &files), 5);
+        // Inside a group that has no end in time.
+        assert_eq!(place(6, &[]), 5);
+        assert_eq!(place(6, &files), 5);
     }
 
     #[test]

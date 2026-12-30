@@ -110,7 +110,7 @@ Before you type, Sift shows your favorites and the last three things you opened 
 
 ### Web search
 
-If nothing fits what you type, the first result searches for it on the web, and <kbd>↩</kbd> opens that in your browser. Otherwise the web search comes last, so <kbd>↑</kbd> <kbd>↩</kbd> gets you there from the top.
+If nothing fits what you type, the first result searches for it on the web, and <kbd>↩</kbd> opens that in your browser. Otherwise the web search is further down, but always among the first five results.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/web-search-dark.png">

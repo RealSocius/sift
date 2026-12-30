@@ -28,7 +28,7 @@ struct SearchSettings: View {
             Section {
                 Toggle(isOn: $searchesWeb) {
                     Text("Search the web")
-                    Text("Comes first if nothing else fits what you type, and last otherwise.")
+                    Text("Comes first if nothing else fits what you type, and is always in the top five.")
                 }
                 if searchesWeb {
                     Picker("Search engine", selection: $searchEngine) {
