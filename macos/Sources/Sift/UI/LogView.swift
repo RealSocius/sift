@@ -13,7 +13,7 @@ struct LogView: NSViewRepresentable {
         textView.isEditable = false
         textView.drawsBackground = false
         textView.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
-        textView.textContainerInset = NSSize(width: 12, height: 12)
+        textView.textContainerInset = NSSize(width: PanelLayout.contentInset - 5, height: 4)  // It adds 5 itself.
         textView.setAccessibilityLabel("Text")
         DispatchQueue.main.async { textView.window?.makeFirstResponder(textView) }
         return scrollView

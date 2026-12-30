@@ -34,9 +34,10 @@ struct PluginListView: View {
                         }
                     }
                 }
-                .padding(8)
+                .padding(.horizontal, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
+            .fadingBottomEdge()
             .onChange(of: model.selection) { _, selection in
                 guard model.items.indices.contains(selection) else { return }
                 proxy.scrollTo(model.items[selection].id)
@@ -57,7 +58,7 @@ private struct PluginRow: View {
                     Spacer(minLength: 0)
                     parts(line.right ?? [])
                 }
-                .font(.system(size: index == 0 ? 13 : 12, weight: index == 0 ? .medium : .regular))
+                .font(.system(size: index == 0 ? 15 : 13, weight: index == 0 ? .medium : .regular))
             }
         }
         .lineLimit(1)

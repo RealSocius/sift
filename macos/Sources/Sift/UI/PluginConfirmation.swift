@@ -8,7 +8,7 @@ struct PluginConfirmation: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(action.title).font(.system(size: 13, weight: .semibold))
+            Text(action.title).font(.system(size: 14, weight: .semibold))
             Text(action.confirm ?? "").font(.system(size: 13))
             HStack(spacing: 16) {
                 Spacer()
@@ -18,7 +18,7 @@ struct PluginConfirmation: View {
         }
         .padding(16)
         .frame(width: Self.width)
-        .panelOverlay()
+        .panelOverlay(cornerRadius: PanelLayout.rowCornerRadius + 6)
         .accessibilityElement(children: .combine)
     }
 }

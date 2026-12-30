@@ -8,6 +8,8 @@ struct ActionMenu: View {
     }
 
     private static let width: CGFloat = 340
+    private static let padding: CGFloat = 6
+    private static let cornerRadius = PanelLayout.rowCornerRadius + padding
 
     let entries: [Entry]
     let selection: Int
@@ -21,26 +23,26 @@ struct ActionMenu: View {
                     Spacer()
                     if let keys = entry.keys { KeyCaps(keys: keys) }
                 }
-                .font(.system(size: 13))
-                .frame(height: 32)
+                .font(.system(size: 14))
+                .frame(height: 36)
                 .panelRow(isSelected: index == selection)
                 .fixedSize(horizontal: false, vertical: true)
                 .onTapGesture { onPerform(index) }
             }
         }
-        .padding(6)
+        .padding(Self.padding)
         .frame(width: Self.width)
-        .panelOverlay()
+        .panelOverlay(cornerRadius: Self.cornerRadius)
     }
 }
 
 extension View {
     /// Floats above the bar with the keys.
-    func panelOverlay() -> some View {
-        background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.separator) }
-            .shadow(radius: 12)
-            .padding(.trailing, 10)
+    func panelOverlay(cornerRadius: CGFloat) -> some View {
+        background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay { RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(.primary.opacity(0.1)) }
+            .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
+            .padding(.trailing, PanelLayout.listInset)
             .padding(.bottom, PanelLayout.footerHeight + 8)
     }
 }

@@ -11,7 +11,7 @@ struct PluginFormView: View {
                         PluginFieldView(field: field, model: model, isFirst: field.id == model.form.fields.first?.id)
                     }
                 }
-                .padding(.vertical, 22)
+                .padding(.vertical, 12)
                 .padding(.horizontal, 40)
             }
             .scrollIndicators(.never)

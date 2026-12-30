@@ -56,7 +56,6 @@ private struct PluginPageView: View {
                 PluginListView(model: model, onBack: onBack, onPerform: onPerform)
             } else {
                 header
-                Divider()
                 other
             }
         }
@@ -67,12 +66,12 @@ private struct PluginPageView: View {
         HStack(spacing: 12) {
             PanelButton(symbol: "chevron.left", label: "Back", onPress: onBack)
             Text(page.title)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .lineLimit(1)
             Spacer()
             PanelButton(symbol: "xmark", label: "Close", onPress: onClose)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, PanelLayout.contentInset)
         .frame(height: PanelSearchField.height)
     }
 
