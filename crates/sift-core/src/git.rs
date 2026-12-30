@@ -34,6 +34,10 @@ impl Checkout {
         })
     }
 
+    pub(crate) fn is_worktree(&self) -> bool {
+        self.worktree.is_some()
+    }
+
     /// What the user may type to find it, prepared for matching.
     pub(crate) fn names(&self) -> String {
         match &self.worktree {

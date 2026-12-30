@@ -340,10 +340,15 @@ fn sort(group: &mut [(f64, &Item)]) {
             .total_cmp(a_score)
             .then_with(|| a.name.chars().count().cmp(&b.name.chars().count()))
             .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| is_in_worktree(a).cmp(&is_in_worktree(b)))
             // Files closer to the home folder first.
             .then_with(|| a.path.len().cmp(&b.path.len()))
             .then_with(|| a.path.cmp(&b.path))
     });
+}
+
+fn is_in_worktree(item: &Item) -> bool {
+    item.checkout.as_ref().is_some_and(Checkout::is_worktree)
 }
 
 /// Keeps many copies of one name, such as in several checkouts of a project,
@@ -656,6 +661,17 @@ mod tests {
         // Removing one never costs another.
         assert!(engine.toggle_favorite(&disk.path("1")).unwrap());
         assert_eq!(engine.favorites().len(), 8);
+    }
+
+    #[test]
+    fn main_checkout_leads_its_worktrees() {
+        let file = |root: &str, worktree: Option<&str>| Item {
+            checkout: Some(Checkout { repository: "app".into(), worktree: worktree.map(Into::into), root: root.into() }),
+            ..item("notes.md", &format!("{root}/notes.md"))
+        };
+        let files = [file("/one", Some("one")), file("/projects/app", None)];
+        let results = Engine::default().search("notes", &files, 9, 0);
+        assert_eq!(results[0].path(), Some("/projects/app/notes.md"));
     }
 
     #[test]

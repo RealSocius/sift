@@ -97,6 +97,7 @@ struct Match<'a> {
     file: Option<usize>,
     /// Index into the list of visited folders.
     folder: usize,
+    is_in_worktree: bool,
 }
 
 /// Matches from a part of the index.
@@ -448,13 +449,14 @@ fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Fo
     let mut found = Found::default();
     for (first, folders, query) in by_checkout(query, visited, first) {
         let finder = memmem::Finder::new(query.longest_word());
-        for (index, Visited { folder, .. }) in (first..).zip(folders) {
+        for (index, Visited { folder, checkout, .. }) in (first..).zip(folders) {
+            let is_in_worktree = checkout.is_some_and(Checkout::is_worktree);
             if let Some(score) = query.score(&folder.folded) {
-                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index, is_in_worktree });
             }
             folder.files.find(&finder, |file, folded| {
                 if let Some(score) = query.score(folded) {
-                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index, is_in_worktree });
                 }
             });
         }
@@ -467,13 +469,14 @@ fn guesses<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> 
     let mut found = Found::default();
     for (first, folders, query) in by_checkout(query, visited, first) {
         let Some(mut guess) = query.guess() else { continue };
-        for (index, Visited { folder, .. }) in (first..).zip(folders) {
+        for (index, Visited { folder, checkout, .. }) in (first..).zip(folders) {
+            let is_in_worktree = checkout.is_some_and(Checkout::is_worktree);
             if let Some(score) = guess.score(&folder.folded) {
-                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index, is_in_worktree });
             }
             for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
                 if let Some(score) = guess.score(folded) {
-                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index, is_in_worktree });
                 }
             }
         }
@@ -538,6 +541,7 @@ fn order(a: &Match, b: &Match) -> Ordering {
         .total_cmp(&a.score)
         .then_with(|| a.folded.len().cmp(&b.folded.len()))
         .then_with(|| a.folded.cmp(b.folded))
+        .then_with(|| a.is_in_worktree.cmp(&b.is_in_worktree))
         .then_with(|| a.folder.cmp(&b.folder))
 }
 
@@ -722,7 +726,9 @@ pub(crate) mod tests {
         assert_eq!(found(&disk, &index, "one main"), ["app-one/src/main.rs"]);
         assert_eq!(found(&disk, &index, "one mian.rs"), ["app-one/src/main.rs"]);
         assert_eq!(found(&disk, &index, "app main"), ["app/src/main.rs", "app-one/src/main.rs"]);
-        assert_eq!(found(&disk, &index, "main").len(), 3);
+        let copies = index.search("main", 9);
+        assert_eq!(copies.len(), 3);
+        assert!(copies[2].checkout.as_ref().is_some_and(Checkout::is_worktree));
         let file = std::env::temp_dir().join(format!("sift-checkouts-{}.index", std::process::id()));
         index.save(&file).unwrap();
         let loaded = FileIndex::new(vec![disk.0.clone()], index.rules.clone());
