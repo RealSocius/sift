@@ -21,6 +21,7 @@
 
 - **Finds apps, files, and folders** as you type, and forgives typos.
 - **Works with paths.** Browse a folder by typing `~/`, copy the path of a result, or show it in Finder.
+- **Knows your Git repositories.** See which repository and worktree a file belongs to, and search by their names.
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
@@ -29,7 +30,7 @@
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
 - **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text, or what is going on right above your favorites.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
-- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something or check for updates.
+- **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something, add a plugin from Git, or check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
 
 Sift is in early development.
@@ -82,6 +83,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | `bluetooth` | That page of System Settings |
 | `readme` | Files and folders with that in their name |
 | `json package` or `pkgjsn` | `package.json` |
+| `sift readme` | `README.md` in the Git repository or worktree called `sift` |
 | `~/Developer/` or `/tmp/` | What is in that folder |
 | `120 / 4` | 30 |
 | `sqrt(9) + 2^3` | 11 |
@@ -129,6 +131,17 @@ Answers come through one of these, which you choose in the settings:
 
 You can also choose the model, or turn Quick AI off.
 
+### Git repositories
+
+Files and folders in a Git repository show its name, the worktree if they are in one, and where they are inside it. Sift reads this from the `.git` folder and never runs Git.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/git-dark.png">
+  <img src="docs/images/git-light.png" width="700" alt="Files with the same name, each with the repository and worktree it belongs to">
+</picture>
+
+Add the name of a repository or worktree to your search to find files there. This needs Sift's own file index, not Spotlight. If several checkouts have the same file, the one in the main checkout comes first.
+
 ### Clipboard history
 
 Turn on **Keep clipboard history** in the settings, then press <kbd>⌥</kbd> <kbd>V</kbd> or search for `clipboard history` to see what you copied.
@@ -151,6 +164,8 @@ To paste, Sift needs Accessibility access, which you can allow at the bottom of 
 ### Plugins
 
 A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json` and a program in any language. Turn on **Allow plugins** in the settings, then search for its commands by their name or the plugin's. [How to write one](docs/plugins.md).
+
+To add one from a Git repository, paste its address under **Add from Git** in the settings. Sift shows what the plugin would run and adds it only if you agree. **Check for Updates** in the same place looks for new versions. You see every changed line first, and Sift updates to exactly what you saw. This needs Git, which comes with the Xcode Command Line Tools.
 
 Some plugins also have widgets, such as the song that is playing. They stand above your favorites when you open Sift. You turn on each one in the settings, and it runs only while you can see it.
 
@@ -244,7 +259,9 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Favorites and recent items
 - [x] Fuzzy file search
 - [x] Quick answers from Claude
+- [x] Git repositories and worktrees of files
 - [x] Plugins
+- [x] Plugins from Git repositories
 - [x] Widgets from plugins
 - [ ] Notarized download
 

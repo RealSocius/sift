@@ -14,6 +14,8 @@ const WORD_PREFIX: f64 = 800.0;
 const SUBSTRING: f64 = 550.0;
 /// Files only: every word is in the name, but not as typed.
 const WORDS: f64 = 500.0;
+/// Puts a file named like the whole query first.
+const CHECKOUT_PENALTY: f64 = 10.0;
 const FUZZY_BASE: f64 = 300.0;
 const FUZZY_RANGE: f64 = 400.0;
 const TYPO: f64 = 250.0;
@@ -113,7 +115,7 @@ impl Query {
 
 /// Scores a file name; both must come from `fold`. Only what was typed counts,
 /// though its words may be in any order. For less, see `FileGuess`.
-pub fn file_score(query: &str, name: &str) -> Option<f64> {
+fn file_score(query: &str, name: &str) -> Option<f64> {
     if query.is_empty() {
         return None;
     }
@@ -121,6 +123,48 @@ pub fn file_score(query: &str, name: &str) -> Option<f64> {
         .or_else(|| name.contains(query).then_some(SUBSTRING))
         .or_else(|| query.split_whitespace().all(|word| name.contains(word)).then_some(WORDS))?;
     Some(score - FILE_PENALTY)
+}
+
+/// What to look for among the files of one checkout. Words that name the
+/// checkout don't have to be in the file name: "sift readme" finds its README.
+pub struct FileQuery<'a> {
+    query: &'a str,
+    /// `query` without those words, if there are any.
+    rest: Option<String>,
+}
+
+impl<'a> FileQuery<'a> {
+    /// Both must come from `fold`. `checkout` holds its names, if there is one.
+    pub fn new(query: &'a str, checkout: Option<&str>) -> Self {
+        Self { query, rest: checkout.and_then(|names| without_names(query, names)) }
+    }
+
+    /// `name` must come from `fold`.
+    pub fn score(&self, name: &str) -> Option<f64> {
+        let in_checkout = self.rest.as_ref().and_then(|rest| Some(file_score(rest, name)? - CHECKOUT_PENALTY));
+        file_score(self.query, name).into_iter().chain(in_checkout).max_by(f64::total_cmp)
+    }
+
+    /// Every match contains it, and few other names do.
+    pub fn longest_word(&self) -> &str {
+        self.required().split_whitespace().max_by_key(|word| word.len()).unwrap_or_default()
+    }
+
+    /// `None` if it is too short to guess.
+    pub fn guess(&self) -> Option<FileGuess> {
+        FileGuess::new(self.required())
+    }
+
+    fn required(&self) -> &str {
+        self.rest.as_deref().unwrap_or(self.query)
+    }
+}
+
+/// `None` if that changes nothing or leaves nothing.
+fn without_names(query: &str, names: &str) -> Option<String> {
+    let (named, rest): (Vec<&str>, Vec<&str>) =
+        query.split_whitespace().partition(|word| literal(word, names).is_some());
+    (!named.is_empty() && !rest.is_empty()).then(|| rest.join(" "))
 }
 
 /// Finds file names despite typos and left-out letters. There are so many
@@ -133,7 +177,7 @@ pub struct FileGuess {
 
 impl FileGuess {
     /// `None` if `query`, which must come from `fold`, is too short to guess.
-    pub fn new(query: &str) -> Option<Self> {
+    fn new(query: &str) -> Option<Self> {
         let joined: String = query.split_whitespace().collect();
         let allowed_typos = allowed_typos(joined.chars().count())? as u32;
         Some(Self { letters: letters(joined.bytes().map(u32::from)), query: Query::new(&joined), allowed_typos })
@@ -286,6 +330,16 @@ mod tests {
         assert!(prefix < score("main", "Mainstage").unwrap());
         assert_eq!(file("mian", "main.rs"), None);
         assert_eq!(file("", "main.rs"), None);
+    }
+
+    #[test]
+    fn words_may_name_the_checkout() {
+        let score = |query: &str, name: &str| FileQuery::new(query, Some("sift-lucky-albatross")).score(name);
+        assert!(score("albatross readme", "readme.md") > score("albatross md", "readme.md"));
+        assert!(score("sift readme", "sift readme.md") > score("sift readme", "readme.md"));
+        assert_eq!(score("sift lucky", "readme.md"), None);
+        assert_eq!(score("ross readme", "readme.md"), None);
+        assert_eq!(FileQuery::new("sift readme", None).score("readme.md"), None);
     }
 
     #[test]

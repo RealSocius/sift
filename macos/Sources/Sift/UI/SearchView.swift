@@ -178,7 +178,11 @@ private struct ResultRow: View {
     var body: some View {
         HStack(spacing: 12) {
             icon
-            Text(result.title).font(.system(size: 15, weight: .medium))
+            Text(result.title)
+                .font(.system(size: 15, weight: .medium))
+                .truncationMode(.middle)
+                .layoutPriority(1)
+            if let checkout = result.checkout { CheckoutTags(checkout: checkout).layoutPriority(2) }
             if let detail {
                 Text(detail)
                     .font(.system(size: 13))
@@ -197,6 +201,7 @@ private struct ResultRow: View {
                 Text(result.kind)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
+                    .fixedSize()
             }
         }
         .lineLimit(1)
@@ -208,7 +213,7 @@ private struct ResultRow: View {
     private var icon: some View {
         switch result {
         case .calculation: SymbolIcon(symbol: "equal", color: .orange)
-        case .app(_, let path), .folder(_, let path), .file(_, let path): IconView(source: .file(path))
+        case .app(_, let path), .folder(_, let path, _), .file(_, let path, _): IconView(source: .file(path))
         case .setting(_, let path): IconView(source: .settingsPage(path))
         case .command:
             if let command {
@@ -222,17 +227,59 @@ private struct ResultRow: View {
         switch result {
         case .calculation, .app, .setting: nil
         case .command: command?.pluginName
-        case .folder(_, let path), .file(_, let path):
-            ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
+        case .folder(_, let path, let checkout), .file(_, let path, let checkout):
+            Self.location(of: path, in: checkout)
         }
+    }
+
+    /// The parent folder: inside the checkout if there is one, otherwise the full path.
+    private static func location(of path: String, in checkout: Checkout?) -> String? {
+        let folder = (path as NSString).deletingLastPathComponent
+        guard let checkout, path != checkout.root else {
+            return (folder as NSString).abbreviatingWithTildeInPath
+        }
+        return folder == checkout.root ? nil : String(folder.dropFirst(checkout.root.count + 1))
+    }
+}
+
+/// The repository a file belongs to, and the worktree if it is in one.
+private struct CheckoutTags: View {
+    let checkout: Checkout
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(checkout.repository)
+                .fixedSize()
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            if let worktree = checkout.worktree {
+                Label(worktree, systemImage: "arrow.triangle.branch")
+                    .labelStyle(.titleAndIcon)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 200, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .accessibilityLabel("Worktree \(worktree)")
+            }
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(.secondary)
     }
 }
 
 private extension SearchResult {
+    /// Nil for what isn't in a Git repository.
+    var checkout: Checkout? {
+        switch self {
+        case .folder(_, _, let checkout), .file(_, _, let checkout): checkout
+        case .calculation, .app, .command, .setting: nil
+        }
+    }
+
     var title: String {
         switch self {
         case .calculation(let value): value
-        case .app(let name, _), .command(let name, _), .setting(let name, _), .folder(let name, _), .file(let name, _): name
+        case .app(let name, _), .command(let name, _), .setting(let name, _), .folder(let name, _, _), .file(let name, _, _): name
         }
     }
 

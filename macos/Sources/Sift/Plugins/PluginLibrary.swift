@@ -4,35 +4,26 @@ import Observation
 /// Finds the plugins in the user's plugin folder.
 @Observable
 final class PluginLibrary {
-    struct Problem: Identifiable {
-        let plugin: String
-        let reason: String
-
-        var id: String { plugin }
-    }
-
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sift/plugins")
 
     private(set) var commands: [PluginCommand] = []
     private(set) var widgets: [PluginCommand] = []
-    private(set) var pluginNames: [String] = []
-    private(set) var problems: [Problem] = []
+    private(set) var plugins: [InstalledPlugin] = []
 
     /// Reads the folder again. Finds nothing while plugins are off.
     func reload() {
         commands = []
         widgets = []
-        pluginNames = []
-        problems = []
+        plugins = []
         guard PluginSetting.isOn else { return }
         for folder in Self.pluginFolders() {
-            do {
-                let manifest = try Self.readManifest(in: folder)
-                pluginNames.append(manifest.name)
+            let manifest = Result {
+                try PluginManifest.read(Data(contentsOf: folder.appendingPathComponent("plugin.json")))
+            }
+            plugins.append(Self.makePlugin(of: manifest, in: folder))
+            if let manifest = try? manifest.get() {
                 commands += Self.makeCommands(manifest.commands, kind: "plugin", of: manifest, in: folder)
                 widgets += Self.makeCommands(manifest.widgets ?? [], kind: "widget", of: manifest, in: folder)
-            } catch {
-                problems.append(Problem(plugin: folder.lastPathComponent, reason: PluginDecoding.explain(error)))
             }
         }
     }
@@ -51,18 +42,20 @@ final class PluginLibrary {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 
-    private static func readManifest(in folder: URL) throws -> PluginManifest {
-        let data = try Data(contentsOf: folder.appendingPathComponent("plugin.json"))
-        let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
-        for (kind, commands) in [("command", manifest.commands), ("widget", manifest.widgets ?? [])] {
-            guard Set(commands.map(\.id)).count == commands.count else {
-                throw PluginError("Two \(kind)s have the same id.")
-            }
-            guard commands.allSatisfy({ !$0.run.isEmpty }) else {
-                throw PluginError("A \(kind) has nothing to run.")
-            }
+    private static func makePlugin(of manifest: Result<PluginManifest, Error>, in folder: URL) -> InstalledPlugin {
+        let hasRepository = PluginRepository.exists(in: folder)
+        switch manifest {
+        case .success(let manifest):
+            return InstalledPlugin(
+                folder: folder, name: manifest.name, commandNames: manifest.commands.map(\.name),
+                problem: nil, hasRepository: hasRepository
+            )
+        case .failure(let error):
+            return InstalledPlugin(
+                folder: folder, name: folder.lastPathComponent, commandNames: [],
+                problem: PluginDecoding.explain(error), hasRepository: hasRepository
+            )
         }
-        return manifest
     }
 
     private static func makeCommands(

@@ -5,6 +5,8 @@ import SwiftUI
 /// unless the user has scrolled up.
 struct LogView: NSViewRepresentable {
     let text: String
+    /// False to start at the top and stay there.
+    var followsEnd = true
 
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
@@ -23,6 +25,6 @@ struct LogView: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NSTextView, textView.string != text else { return }
         let isAtEnd = scrollView.contentView.bounds.maxY >= textView.frame.maxY - 40
         textView.string = text
-        if isAtEnd { textView.scrollToEndOfDocument(nil) }
+        if followsEnd, isAtEnd { textView.scrollToEndOfDocument(nil) }
     }
 }
