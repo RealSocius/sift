@@ -19,7 +19,8 @@ use memchr::{memchr, memmem, memrchr};
 
 use crate::{
     engine::Item,
-    matching::{FileGuess, file_score, fold},
+    git::Checkout,
+    matching::{FileQuery, fold},
 };
 
 /// Can't occur in a file name.
@@ -69,6 +70,8 @@ struct Folder {
     /// Can be found itself, but what it contains is left out.
     is_closed: bool,
     is_unreadable: bool,
+    /// If this is its root.
+    checkout: Option<Box<Checkout>>,
 }
 
 /// File names joined by `SEPARATOR`.
@@ -84,6 +87,7 @@ struct Listing {
     files: Names,
     /// With whether each is closed.
     folders: Vec<(String, bool)>,
+    checkout: Option<Box<Checkout>>,
 }
 
 struct Match<'a> {
@@ -93,6 +97,7 @@ struct Match<'a> {
     file: Option<usize>,
     /// Index into the list of visited folders.
     folder: usize,
+    is_in_worktree: bool,
 }
 
 /// Matches from a part of the index.
@@ -106,6 +111,8 @@ struct Visited<'a> {
     folder: &'a Folder,
     parent: Option<usize>,
     root: &'a str,
+    /// The closest one around the folder.
+    checkout: Option<&'a Checkout>,
 }
 
 impl FileIndex {
@@ -147,7 +154,7 @@ impl FileIndex {
             if scanned.iter().any(|folder| below(path, folder).is_some()) {
                 continue;
             }
-            let known: Option<HashSet<(String, bool)>> = self.with_folder(path, |folder| {
+            let known: Option<HashSet<(String, bool)>> = self.with_folder(path, |folder, _| {
                 (!folder.is_closed).then(|| folder.folders.iter().map(Folder::key).collect())
             }).flatten();
             // Unknown folders are left out, or new: then their parent changed too.
@@ -157,15 +164,16 @@ impl FileIndex {
                 let name = path.rsplit(SEPARATOR).next().unwrap_or_default();
                 let scanned = Folder::scan(path, name, &self.rules);
                 self.change_folder(path, |folder| {
-                    let Folder { files, folders, is_unreadable, .. } = scanned;
+                    let Folder { files, folders, is_unreadable, checkout, .. } = scanned;
                     folder.files = files;
                     folder.folders = folders;
                     folder.is_unreadable = is_unreadable;
+                    folder.checkout = checkout;
                 });
                 continue;
             }
             // If it is gone, its parent changed too.
-            let Ok(Listing { files, folders }) = list(path, &self.rules) else { continue };
+            let Ok(Listing { files, folders, checkout }) = list(path, &self.rules) else { continue };
             let new: Vec<Folder> = folders
                 .iter()
                 .filter(|key| !known.contains(*key))
@@ -177,6 +185,7 @@ impl FileIndex {
                 folder.folders.retain(|child| listed.contains(&child.key()));
                 folder.folders.extend(new);
                 folder.is_unreadable = false;
+                folder.checkout = checkout;
             });
         }
     }
@@ -211,6 +220,7 @@ impl FileIndex {
             .flat_map(|matches| best(matches, limit))
             .map(|found| {
                 let mut path = path_of(&visited, found.folder);
+                let checkout = visited[found.folder].checkout.cloned();
                 let name = match found.file {
                     Some(file) => {
                         let name = visited[found.folder].folder.files.get(file);
@@ -220,7 +230,7 @@ impl FileIndex {
                     }
                     None => &visited[found.folder].folder.name,
                 };
-                Item { name: name.to_owned(), path, is_folder: found.file.is_none() }
+                Item { name: name.to_owned(), path, is_folder: found.file.is_none(), checkout }
             })
             .collect()
     }
@@ -228,13 +238,14 @@ impl FileIndex {
     /// The file or folder at `path`, if it is in the index.
     pub fn get(&self, path: &str) -> Option<Item> {
         let (parent, name) = path.rsplit_once(SEPARATOR)?;
-        let is_folder = self.with_folder(parent, |folder| {
-            if folder.folders.iter().any(|child| &*child.name == name) {
-                return Some(true);
+        let (is_folder, checkout) = self.with_folder(parent, |folder, checkout| {
+            if let Some(child) = folder.folders.iter().find(|child| &*child.name == name) {
+                return Some((true, child.checkout.as_deref().or(checkout).cloned()));
             }
-            folder.files.original.split(SEPARATOR).any(|file| file == name).then_some(false)
+            let is_file = folder.files.original.split(SEPARATOR).any(|file| file == name);
+            is_file.then(|| (false, checkout.cloned()))
         })??;
-        Some(Item { name: name.to_owned(), path: path.to_owned(), is_folder })
+        Some(Item { name: name.to_owned(), path: path.to_owned(), is_folder, checkout })
     }
 
     /// How many files and folders the index holds.
@@ -263,13 +274,16 @@ impl FileIndex {
         self.roots.write().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn with_folder<T>(&self, path: &str, action: impl FnOnce(&Folder) -> T) -> Option<T> {
+    /// `action` also gets the closest checkout around the folder.
+    fn with_folder<T>(&self, path: &str, action: impl FnOnce(&Folder, Option<&Checkout>) -> T) -> Option<T> {
         let roots = self.read();
         let (mut folder, rest) = roots.iter().find_map(|root| Some((&root.folder, below(path, &root.path)?)))?;
+        let mut checkout = folder.checkout.as_deref();
         for name in rest.split(SEPARATOR).filter(|name| !name.is_empty()) {
             folder = folder.folders.iter().find(|child| &*child.name == name)?;
+            checkout = folder.checkout.as_deref().or(checkout);
         }
-        Some(action(folder))
+        Some(action(folder, checkout))
     }
 
     fn change_folder(&self, path: &str, action: impl FnOnce(&mut Folder)) {
@@ -296,14 +310,16 @@ impl Folder {
             folders: Vec::new(),
             is_closed: false,
             is_unreadable: false,
+            checkout: None,
         }
     }
 
     fn scan(path: &str, name: &str, rules: &IndexRules) -> Self {
         let mut folder = Self::empty(name);
         match list(path, rules) {
-            Ok(Listing { files, folders }) => {
+            Ok(Listing { files, folders, checkout }) => {
                 folder.files = files;
+                folder.checkout = checkout;
                 folder.folders = folders.iter().map(|key| Self::scan_child(path, key, rules)).collect();
             }
             Err(error) => folder.is_unreadable = error.kind() == io::ErrorKind::PermissionDenied,
@@ -389,11 +405,12 @@ impl Found<'_> {
 fn visit(roots: &[Root]) -> Vec<Visited<'_>> {
     let mut visited = Vec::new();
     for root in roots {
-        let mut next = vec![(&root.folder, None)];
-        while let Some((folder, parent)) = next.pop() {
+        let mut next = vec![(&root.folder, None, None)];
+        while let Some((folder, parent, around)) = next.pop() {
             let index = visited.len();
-            visited.push(Visited { folder, parent, root: &root.path });
-            next.extend(folder.folders.iter().map(|child| (child, Some(index))));
+            let checkout = folder.checkout.as_deref().or(around);
+            visited.push(Visited { folder, parent, root: &root.path, checkout });
+            next.extend(folder.folders.iter().map(|child| (child, Some(index), checkout)));
         }
     }
     visited
@@ -429,19 +446,20 @@ fn in_parallel<'a>(
 
 /// Names that contain what was typed.
 fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
-    // Every match contains the longest word, and few other names do.
-    let longest = query.split_whitespace().max_by_key(|word| word.len()).unwrap_or_default();
-    let finder = memmem::Finder::new(longest);
     let mut found = Found::default();
-    for (index, Visited { folder, .. }) in (first..).zip(visited) {
-        if let Some(score) = file_score(query, &folder.folded) {
-            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
-        }
-        folder.files.find(&finder, |file, folded| {
-            if let Some(score) = file_score(query, folded) {
-                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+    for (first, folders, query) in by_checkout(query, visited, first) {
+        let finder = memmem::Finder::new(query.longest_word());
+        for (index, Visited { folder, checkout, .. }) in (first..).zip(folders) {
+            let is_in_worktree = checkout.is_some_and(Checkout::is_worktree);
+            if let Some(score) = query.score(&folder.folded) {
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index, is_in_worktree });
             }
-        });
+            folder.files.find(&finder, |file, folded| {
+                if let Some(score) = query.score(folded) {
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index, is_in_worktree });
+                }
+            });
+        }
     }
     found
 }
@@ -449,27 +467,45 @@ fn literal_matches<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Fo
 /// Names that resemble what was typed.
 fn guesses<'a>(query: &str, visited: &[Visited<'a>], first: usize) -> Found<'a> {
     let mut found = Found::default();
-    let Some(mut guess) = FileGuess::new(query) else { return found };
-    for (index, Visited { folder, .. }) in (first..).zip(visited) {
-        if let Some(score) = guess.score(&folder.folded) {
-            keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index });
-        }
-        for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
-            if let Some(score) = guess.score(folded) {
-                keep(&mut found.files, Match { score, folded, file: Some(file), folder: index });
+    for (first, folders, query) in by_checkout(query, visited, first) {
+        let Some(mut guess) = query.guess() else { continue };
+        for (index, Visited { folder, checkout, .. }) in (first..).zip(folders) {
+            let is_in_worktree = checkout.is_some_and(Checkout::is_worktree);
+            if let Some(score) = guess.score(&folder.folded) {
+                keep(&mut found.folders, Match { score, folded: &folder.folded, file: None, folder: index, is_in_worktree });
+            }
+            for (file, folded) in folder.files.folded().split(SEPARATOR).enumerate() {
+                if let Some(score) = guess.score(folded) {
+                    keep(&mut found.files, Match { score, folded, file: Some(file), folder: index, is_in_worktree });
+                }
             }
         }
     }
     found
 }
 
+/// Neighboring folders of the same checkout, with the index of the first and
+/// what to look for in them.
+fn by_checkout<'v, 'a, 'q>(
+    query: &'q str, visited: &'v [Visited<'a>], first: usize,
+) -> impl Iterator<Item = (usize, &'v [Visited<'a>], FileQuery<'q>)> {
+    let is_same = |a: &Visited, b: &Visited| a.checkout.map(std::ptr::from_ref) == b.checkout.map(std::ptr::from_ref);
+    visited.chunk_by(is_same).scan(first, move |next, folders| {
+        let first = std::mem::replace(next, *next + folders.len());
+        let names = folders[0].checkout.map(Checkout::names);
+        Some((first, folders, FileQuery::new(query, names.as_deref())))
+    })
+}
+
 fn list(path: &str, rules: &IndexRules) -> io::Result<Listing> {
     let mut files = Vec::new();
     let mut folders = Vec::new();
     let mut is_project = false;
+    let mut is_checkout = false;
     for entry in fs::read_dir(path)?.flatten() {
         // Names that aren't valid Unicode can't be typed either.
         let Ok(name) = entry.file_name().into_string() else { continue };
+        is_checkout |= name == ".git";
         is_project |= rules.project_files.contains(&name);
         if name.starts_with('.') {
             continue;
@@ -495,7 +531,8 @@ fn list(path: &str, rules: &IndexRules) -> io::Result<Listing> {
             (name, is_closed)
         })
         .collect();
-    Ok(Listing { files: Names::new(&files), folders })
+    let checkout = if is_checkout { Checkout::at(Path::new(path)).map(Box::new) } else { None };
+    Ok(Listing { files: Names::new(&files), folders, checkout })
 }
 
 /// Best first.
@@ -504,6 +541,7 @@ fn order(a: &Match, b: &Match) -> Ordering {
         .total_cmp(&a.score)
         .then_with(|| a.folded.len().cmp(&b.folded.len()))
         .then_with(|| a.folded.cmp(b.folded))
+        .then_with(|| a.is_in_worktree.cmp(&b.is_in_worktree))
         .then_with(|| a.folder.cmp(&b.folder))
 }
 
@@ -675,6 +713,28 @@ pub(crate) mod tests {
         assert_eq!(found(&disk, &index, "pkgjsn"), ["a/package.json"]);
         assert_eq!(found(&disk, &index, "pakcage json"), ["a/package.json"]);
         assert!(found(&disk, &index, "rdm").is_empty());
+    }
+
+    #[test]
+    fn knows_the_checkout() {
+        let disk = Disk::new("checkouts", &["app/.git/worktrees/one/x", "app/src/main.rs", "app-one/src/main.rs", "main.rs"]);
+        fs::write(disk.path("app/.git/worktrees/one/commondir"), "../..").unwrap();
+        let index = disk.index();
+        assert_eq!(found(&disk, &index, "one main"), Vec::<String>::new());
+        fs::write(disk.path("app-one/.git"), "gitdir: ../app/.git/worktrees/one").unwrap();
+        index.update(&[disk.path("app-one")], false);
+        assert_eq!(found(&disk, &index, "one main"), ["app-one/src/main.rs"]);
+        assert_eq!(found(&disk, &index, "one mian.rs"), ["app-one/src/main.rs"]);
+        assert_eq!(found(&disk, &index, "app main"), ["app/src/main.rs", "app-one/src/main.rs"]);
+        let copies = index.search("main", 9);
+        assert_eq!(copies.len(), 3);
+        assert!(copies[2].checkout.as_ref().is_some_and(Checkout::is_worktree));
+        let file = std::env::temp_dir().join(format!("sift-checkouts-{}.index", std::process::id()));
+        index.save(&file).unwrap();
+        let loaded = FileIndex::new(vec![disk.0.clone()], index.rules.clone());
+        loaded.load(&file).unwrap();
+        fs::remove_file(&file).unwrap();
+        assert_eq!(loaded.search("main", 9), index.search("main", 9));
     }
 
     #[test]

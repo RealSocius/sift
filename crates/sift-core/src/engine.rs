@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_typo, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, git::Checkout, matching::{fold, is_confident, is_exact, is_typo, FileQuery, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -11,6 +11,8 @@ pub struct Item {
     pub name: String,
     pub path: String,
     pub is_folder: bool,
+    /// Where it belongs if it is in a Git repository.
+    pub checkout: Option<Checkout>,
 }
 
 /// A page of the system's settings.
@@ -151,14 +153,14 @@ impl Engine {
             // Not in `apps` until the first scan is done.
             "app" if is_directory => {
                 let name = name.trim_end_matches(".app").to_owned();
-                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false } });
+                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false, checkout: None } });
             }
             // A page of the settings. Its name isn't known until those are read.
             "appex" if is_directory => return None,
             _ => {}
         }
         let is_folder = is_directory && !self.packages.contains(extension);
-        let item = Item { name, path: id.to_owned(), is_folder };
+        let item = Item { name, path: id.to_owned(), is_folder, checkout: Checkout::containing(path) };
         Some(if is_folder { SearchResult::Folder { folder: item } } else { SearchResult::File { file: item } })
     }
 
@@ -217,14 +219,14 @@ impl Engine {
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
         let mut files_lead = false;
-        let mut found = score_files(files, |name| file_score(&typed, name));
+        let mut found = score_files(files, &typed, |query, name| query.score(name));
         // Guesses only help if nothing else fits.
         let is_sure = calculation.is_some()
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
-        if let Some(mut guess) = FileGuess::new(&typed).filter(|_| found.is_empty() && !is_sure) {
-            found = score_files(files, |name| guess.score(name));
+        if found.is_empty() && !is_sure {
+            found = score_files(files, &typed, |query, name| query.guess()?.score(name));
             // Otherwise vaguely similar folders would stand above the file that was meant.
             let has_typo = |is_folder| found.iter().any(|(score, file)| file.is_folder == is_folder && is_typo(*score));
             files_lead = has_typo(false) && !has_typo(true);
@@ -295,9 +297,15 @@ impl Engine {
     }
 }
 
-/// `score` gets names prepared for matching.
-fn score_files(files: &[Item], mut score: impl FnMut(&str) -> Option<f64>) -> Vec<(f64, &Item)> {
-    files.iter().filter_map(|file| Some((score(&fold(&file.name))?, file))).collect()
+/// `score` gets names prepared for matching, as `typed` must be.
+fn score_files<'a>(files: &'a [Item], typed: &str, score: impl Fn(FileQuery, &str) -> Option<f64>) -> Vec<(f64, &'a Item)> {
+    files
+        .iter()
+        .filter_map(|file| {
+            let checkout = file.checkout.as_ref().map(Checkout::names);
+            Some((score(FileQuery::new(typed, checkout.as_deref()), &fold(&file.name))?, file))
+        })
+        .collect()
 }
 
 /// Moves the item that `is_pinned` accepts to the front. Returns whether there
@@ -332,10 +340,15 @@ fn sort(group: &mut [(f64, &Item)]) {
             .total_cmp(a_score)
             .then_with(|| a.name.chars().count().cmp(&b.name.chars().count()))
             .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| is_in_worktree(a).cmp(&is_in_worktree(b)))
             // Files closer to the home folder first.
             .then_with(|| a.path.len().cmp(&b.path.len()))
             .then_with(|| a.path.cmp(&b.path))
     });
+}
+
+fn is_in_worktree(item: &Item) -> bool {
+    item.checkout.as_ref().is_some_and(Checkout::is_worktree)
 }
 
 /// Keeps many copies of one name, such as in several checkouts of a project,
@@ -379,7 +392,7 @@ mod tests {
     use crate::index::tests::Disk;
 
     fn item(name: &str, path: &str) -> Item {
-        Item { name: name.into(), path: path.into(), is_folder: false }
+        Item { name: name.into(), path: path.into(), is_folder: false, checkout: None }
     }
 
     fn folder(name: &str, path: &str) -> Item {
@@ -651,8 +664,19 @@ mod tests {
     }
 
     #[test]
+    fn main_checkout_leads_its_worktrees() {
+        let file = |root: &str, worktree: Option<&str>| Item {
+            checkout: Some(Checkout { repository: "app".into(), worktree: worktree.map(Into::into), root: root.into() }),
+            ..item("notes.md", &format!("{root}/notes.md"))
+        };
+        let files = [file("/one", Some("one")), file("/projects/app", None)];
+        let results = Engine::default().search("notes", &files, 9, 0);
+        assert_eq!(results[0].path(), Some("/projects/app/notes.md"));
+    }
+
+    #[test]
     fn typos_lead_vague_matches() {
-        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder };
+        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder, checkout: None };
         let files = [item("retry-failed-messenger-messages", true), item("README.md", false)];
         let mut engine = Engine::default();
         let paths = |engine: &Engine, files: &[Item]| -> Vec<String> {

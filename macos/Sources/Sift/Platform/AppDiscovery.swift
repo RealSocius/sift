@@ -21,7 +21,7 @@ enum AppDiscovery {
             guard seen.insert(id).inserted else { return nil }
             var name = FileManager.default.displayName(atPath: path)
             if name.hasSuffix(".app") { name.removeLast(4) }
-            return Item(name: name, path: path, isFolder: false)
+            return Item(name: name, path: path, isFolder: false, checkout: nil)
         }
     }
 

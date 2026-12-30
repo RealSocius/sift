@@ -134,7 +134,10 @@ final class FileSearch {
             guard !filter.isClutter(path) else { return nil }
             // Documents that are really folders, such as .numbers, have their own type.
             let isFolder = value(of: kMDItemContentType, at: index, in: query) == "public.folder"
-            return Item(name: (path as NSString).lastPathComponent, path: path, isFolder: isFolder)
+            return Item(
+                name: (path as NSString).lastPathComponent, path: path, isFolder: isFolder,
+                checkout: findCheckout(path: path)
+            )
         }
     }
 

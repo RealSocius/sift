@@ -21,6 +21,7 @@
 
 - **Finds apps, files, and folders** as you type, and forgives typos.
 - **Works with paths.** Browse a folder by typing `~/`, copy the path of a result, or show it in Finder.
+- **Knows your Git repositories.** See which repository and worktree a file belongs to, and search by their names.
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
@@ -82,6 +83,7 @@ Press <kbd>⌥</kbd> <kbd>Space</kbd>, type, and hit <kbd>↩</kbd>.
 | `bluetooth` | That page of System Settings |
 | `readme` | Files and folders with that in their name |
 | `json package` or `pkgjsn` | `package.json` |
+| `sift readme` | `README.md` in the Git repository or worktree called `sift` |
 | `~/Developer/` or `/tmp/` | What is in that folder |
 | `120 / 4` | 30 |
 | `sqrt(9) + 2^3` | 11 |
@@ -128,6 +130,17 @@ Answers come through one of these, which you choose in the settings:
 - **Your own [Anthropic API key](https://platform.claude.com/settings/keys)**, which Sift keeps in your keychain.
 
 You can also choose the model, or turn Quick AI off.
+
+### Git repositories
+
+Files and folders in a Git repository show its name, the worktree if they are in one, and where they are inside it. Sift reads this from the `.git` folder and never runs Git.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/git-dark.png">
+  <img src="docs/images/git-light.png" width="700" alt="Files with the same name, each with the repository and worktree it belongs to">
+</picture>
+
+Add the name of a repository or worktree to your search to find files there. This needs Sift's own file index, not Spotlight. If several checkouts have the same file, the one in the main checkout comes first.
 
 ### Clipboard history
 
@@ -242,6 +255,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Favorites and recent items
 - [x] Fuzzy file search
 - [x] Quick answers from Claude
+- [x] Git repositories and worktrees of files
 - [x] Plugins
 - [ ] Notarized download
 
