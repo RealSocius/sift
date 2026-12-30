@@ -36,9 +36,7 @@ struct PluginProposal: Identifiable {
         self.pluginID = pluginID
         name = manifest.name
         self.commit = commit
-        commands = manifest.commands.map {
-            Command(id: $0.id, name: $0.name, run: $0.run.joined(separator: " "), change: nil)
-        }
+        commands = Self.commands(of: manifest)
         kind = .installation(address: address, download: download)
     }
 
@@ -47,13 +45,19 @@ struct PluginProposal: Identifiable {
         self.pluginID = pluginID
         name = manifest.name
         self.commit = commit
-        commands = manifest.commands.map { command in
-            let old = current?.commands.first { $0.id == command.id }
-            return Command(
-                id: command.id, name: command.name, run: command.run.joined(separator: " "),
-                change: old == nil ? .new : old?.run == command.run ? nil : .changed
-            )
+        let old = Dictionary(uniqueKeysWithValues: (current.map(Self.commands) ?? []).map { ($0.id, $0.run) })
+        commands = Self.commands(of: manifest).map { command in
+            let change: Command.Change? = old[command.id] == nil ? .new : old[command.id] == command.run ? nil : .changed
+            return Command(id: command.id, name: command.name, run: command.run, change: change)
         }
         kind = .update(changes: changes)
+    }
+
+    /// Everything Sift would run, so also the widgets.
+    private static func commands(of manifest: PluginManifest) -> [Command] {
+        let widgets = (manifest.widgets ?? []).map { (id: "widget:\($0.id)", name: "\($0.name) (widget)", run: $0.run) }
+        return (manifest.commands.map { (id: "command:\($0.id)", name: $0.name, run: $0.run) } + widgets).map {
+            Command(id: $0.id, name: $0.name, run: $0.run.joined(separator: " "), change: nil)
+        }
     }
 }

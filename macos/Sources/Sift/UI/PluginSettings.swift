@@ -28,6 +28,7 @@ struct PluginSettings: View {
                     folderRow
                 }
             }
+            if !model.plugins.widgets.isEmpty { PluginWidgetSettings(widgets: model.plugins.widgets) }
         }
         .formStyle(.grouped)
         .onChange(of: allowsPlugins) { model.plugins.reload() }

@@ -54,6 +54,7 @@ Search for `greet` or `hello`.
 | `commands[].name` | What to search for |
 | `commands[].symbol` | Optional name of an [SF Symbol](https://developer.apple.com/sf-symbols/) |
 | `commands[].run` | The program and its arguments |
+| `widgets` | Optional. Like `commands`, with the same keys, for what the plugin shows [above the favorites](#widget) |
 
 ## How Sift runs a plugin
 
@@ -63,6 +64,7 @@ Search for `greet` or `hello`.
 - If it fails, Sift shows the last line of standard error.
 - Sift ends it after 60 seconds, or when the user leaves while a page loads. Actions the user started may finish.
 - It doesn't get the access macOS gave Sift, such as Full Disk Access.
+- Widgets run [more often, but only while they are visible](#widget).
 
 ## Share a plugin
 
@@ -82,6 +84,7 @@ One JSON object. Everything in it is optional.
 | Key | Meaning |
 |---|---|
 | `view` | A list, form, or text to show |
+| `widget` | What a [widget](#widget) shows |
 | `message` | `{"text": "Merged", "style": "success"}`, or `failure` |
 | `copy` | `{"text": "…", "html": "…"}` for the clipboard. `html` is optional |
 
@@ -99,7 +102,7 @@ To reload a page, Sift runs the call that opened it again: with <kbd>⌘</kbd> <
 | `title`, `placeholder`, `emptyText` | Optional texts |
 | `refresh` | Optional seconds until it loads again, at least 1 |
 
-An item has an `id`, `lines`, and optional `actions` and `keywords`. Each line has parts on the `left`, the `right`, or both. A part can have a `text`, an `icon` (SF Symbol), and a `tag` (text on a colored background) in one `color`: `primary`, `secondary`, `red`, `orange`, `yellow`, `green`, `blue`, or `purple`.
+An item has an `id`, `lines`, and an optional [`image`](#images), `actions`, and `keywords`. Each line has parts on the `left`, the `right`, or both. A part can have a `text`, an `icon` (SF Symbol), a `tag` (text on a colored background), and a [`progress`](#progress) in one `color`: `primary`, `secondary`, `red`, `orange`, `yellow`, `green`, `blue`, or `purple`.
 
 Typing filters by everything the lines show, and by the `keywords`.
 
@@ -122,6 +125,53 @@ Typing filters by everything the lines show, and by the `keywords`.
 | `checkbox` | `true` or `false` |
 | `choice` | One of `choices`. With `"allowsOther": true` the user can also type something else |
 | `note` | None, only shows its texts |
+
+### Widget
+
+A widget shows something above the favorites, before the user types, such as the current song or a running build. The user turns on each one in Sift's settings, up to three.
+
+```json
+{
+  "widget": {
+    "image": "cover.png",
+    "lines": [
+      { "left": [{ "text": "Evening Light" }] },
+      { "left": [{ "text": "The Sample Band", "color": "secondary" }] },
+      { "left": [{ "progress": { "value": 83, "total": 214, "clock": "running" }, "color": "green" }] }
+    ],
+    "actions": [
+      { "title": "Previous", "icon": "backward.fill", "run": ["previous"] },
+      { "title": "Pause", "icon": "pause.fill", "run": ["pause"], "default": true },
+      { "title": "Next", "icon": "forward.fill", "run": ["next"] },
+      { "title": "Copy Link", "copy": { "text": "https://example.com" } }
+    ],
+    "refresh": 5
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `lines` | Up to three, like those of an item in a list |
+| `image` | Optional [picture](#images) beside the lines |
+| `actions` | Optional. Those with an `icon` (SF Symbol) are buttons too: up to five, or fewer if there are other widgets |
+| `refresh` | Optional seconds until it loads again, at least 1 |
+
+- Without a `widget` in the answer, there is nothing to show, and Sift leaves it out.
+- Sift runs it when the search opens and after `refresh`, but only while the user can see it. It ends the program after 10 seconds, or when the user types or closes Sift. Until there is an answer, it shows the last one.
+- A click or <kbd>↩</kbd> runs the first action, or the one with `"default": true`. That way, a button in the middle can be the main one. After `run`, Sift shows the `widget` in the answer, or loads it again if there is none. It ignores a `view`.
+
+### Images
+
+The path of a picture in the plugin's folder, or in the one in `SIFT_DATA`. Sift doesn't read others, and doesn't download any. If there is no such picture, it shows the `symbol` of the command or widget.
+
+### Progress
+
+| Key | Meaning |
+|---|---|
+| `value` | How far it is |
+| `total` | Optional, 1 if missing |
+| `clock` | Optional. `"running"` or `"paused"` means that both are seconds, and shows them as times. While it is `running`, Sift moves it on by itself, so that the plugin doesn't have to |
 
 ### Actions
 

@@ -7,11 +7,13 @@ final class PluginLibrary {
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sift/plugins")
 
     private(set) var commands: [PluginCommand] = []
+    private(set) var widgets: [PluginCommand] = []
     private(set) var plugins: [InstalledPlugin] = []
 
     /// Reads the folder again. Finds nothing while plugins are off.
     func reload() {
         commands = []
+        widgets = []
         plugins = []
         guard PluginSetting.isOn else { return }
         for folder in Self.pluginFolders() {
@@ -19,7 +21,10 @@ final class PluginLibrary {
                 try PluginManifest.read(Data(contentsOf: folder.appendingPathComponent("plugin.json")))
             }
             plugins.append(Self.makePlugin(of: manifest, in: folder))
-            if let manifest = try? manifest.get() { commands += Self.makeCommands(of: manifest, in: folder) }
+            if let manifest = try? manifest.get() {
+                commands += Self.makeCommands(manifest.commands, kind: "plugin", of: manifest, in: folder)
+                widgets += Self.makeCommands(manifest.widgets ?? [], kind: "widget", of: manifest, in: folder)
+            }
         }
     }
 
@@ -53,10 +58,12 @@ final class PluginLibrary {
         }
     }
 
-    private static func makeCommands(of manifest: PluginManifest, in folder: URL) -> [PluginCommand] {
-        manifest.commands.map { command in
+    private static func makeCommands(
+        _ commands: [PluginManifest.Command], kind: String, of manifest: PluginManifest, in folder: URL
+    ) -> [PluginCommand] {
+        commands.map { command in
             PluginCommand(
-                id: "plugin:\(folder.lastPathComponent)/\(command.id)",
+                id: "\(kind):\(folder.lastPathComponent)/\(command.id)",
                 name: command.name,
                 pluginName: manifest.name,
                 symbol: command.symbol ?? "puzzlepiece.extension",

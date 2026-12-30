@@ -5,16 +5,18 @@ import SwiftUI
 struct SearchView: View {
     @Bindable var model: SearchModel
     @Bindable var answers: AnswerModel
+    let widgets: PluginWidgetsModel
     let onPerform: (SearchAction) -> Void
     @AppStorage(FileSearchSetting.key) private var searchesFiles = true
     @AppStorage(QuickAISetting.key) private var hasQuickAI = true
 
     /// Small before the user types, then always the same, so that it stays still.
-    static func height(for model: SearchModel, atMost maximum: CGFloat) -> CGFloat {
-        guard model.isStart, model.selectedAction == nil else { return maximum }
-        guard !model.results.isEmpty else { return PanelSearchField.height }
+    static func height(for model: SearchModel, widgets: PluginWidgetsModel, atMost maximum: CGFloat) -> CGFloat {
+        guard model.isStart, model.selectedAction == nil, widgets.overlay == nil else { return maximum }
+        let cards = widgets.shown.isEmpty ? 0 : PluginWidgetsView.height
+        guard !model.results.isEmpty || cards > 0 else { return PanelSearchField.height }
         let rows = CGFloat(model.results.count) * ResultRow.height + CGFloat(model.headers.count) * GroupHeader.height
-        return min(PanelSearchField.height + rows + PanelLayout.listInset + PanelLayout.footerHeight, maximum)
+        return min(PanelSearchField.height + cards + rows + PanelLayout.listInset + PanelLayout.footerHeight, maximum)
     }
 
     var body: some View {
@@ -27,8 +29,11 @@ struct SearchView: View {
             if answers.isOpen {
                 AnswerView(model: answers)
                 answerFooter
-            } else if !model.isStart || !model.results.isEmpty {
-                if model.results.isEmpty {
+            } else if !model.isStart || !model.results.isEmpty || !widgets.shown.isEmpty {
+                if !widgets.shown.isEmpty { PluginWidgetsView(model: widgets) }
+                if model.results.isEmpty, model.isStart {
+                    Spacer(minLength: 0)
+                } else if model.results.isEmpty {
                     Text(model.isSearching ? "" : canAsk ? "No results. Press ⇥ to ask Claude." : "No results")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,6 +52,19 @@ struct SearchView: View {
                     selection: selectedAction, onPerform: { onPerform(model.actions[$0]) }
                 )
             }
+            widgetOverlay
+        }
+    }
+
+    @ViewBuilder
+    private var widgetOverlay: some View {
+        switch widgets.overlay {
+        case .actions(let actions, let selection):
+            ActionMenu(entries: actions.menuEntries, selection: selection) { widgets.perform(at: $0) }
+        case .confirmation(let action):
+            PluginConfirmation(action: action)
+        case nil:
+            EmptyView()
         }
     }
 
@@ -84,7 +102,8 @@ struct SearchView: View {
                         VStack(spacing: 0) {
                             if let title = model.headers[index] { GroupHeader(title: title) }
                             ResultRow(
-                                result: result, query: model.query, command: command(for: result), isSelected: index == model.selection,
+                                result: result, query: model.query, command: command(for: result),
+                                isSelected: index == model.selection && widgets.selected == nil,
                                 isFavorite: result.id.map(model.favorites.contains) ?? false,
                                 // Otherwise the title of its group says it.
                                 showsKind: model.headers.isEmpty || model.isStart
@@ -106,18 +125,37 @@ struct SearchView: View {
 
     private var footer: some View {
         PanelFooter {
-            Text(model.isIndexing ? "Reading your files. Until then, searching takes longer." : "Sift")
-        } keys: {
-            if canAsk { KeyHint(action: "Ask Claude", keys: "⇥") }
-            if let selected = model.selectedResult {
-                if let id = selected.id {
-                    KeyHint(
-                        action: model.favorites.contains(id) ? "Unfavorite" : "Favorite", keys: SearchAction.addFavorite.keys
-                    )
-                    KeyHint(action: "Actions", keys: "⌘K")
-                }
-                KeyHint(action: selected.actionTitle)
+            if let message = widgets.message {
+                PluginMessageView(message: message)
+            } else {
+                Text(model.isIndexing ? "Reading your files. Until then, searching takes longer." : "Sift")
             }
+        } keys: {
+            if let widget = widgets.selected { widgetKeys(widget) } else { resultKeys }
+        }
+    }
+
+    @ViewBuilder
+    private func widgetKeys(_ widget: PluginWidgetModel) -> some View {
+        if let first = widget.actions.first {
+            KeyHint(action: "Actions", keys: "⌘K")
+            KeyHint(action: first.title)
+        } else if case .problem = widget.content {
+            KeyHint(action: "Try Again")
+        }
+    }
+
+    @ViewBuilder
+    private var resultKeys: some View {
+        if canAsk { KeyHint(action: "Ask Claude", keys: "⇥") }
+        if let selected = model.selectedResult {
+            if let id = selected.id {
+                KeyHint(
+                    action: model.favorites.contains(id) ? "Unfavorite" : "Favorite", keys: SearchAction.addFavorite.keys
+                )
+                KeyHint(action: "Actions", keys: "⌘K")
+            }
+            KeyHint(action: selected.actionTitle)
         }
     }
 
