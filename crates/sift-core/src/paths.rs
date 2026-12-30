@@ -1,9 +1,10 @@
 //! Lists what is on the disk at a path that is still being typed.
 
-use std::fs;
+use std::{fs, path::Path};
 
 use crate::{
     engine::{Item, SearchResult},
+    git::Checkout,
     matching::fold,
 };
 
@@ -25,7 +26,7 @@ pub fn list_path(path: &str, limit: usize) -> Vec<SearchResult> {
             }
             let kind = entry.file_type().ok()?;
             let is_folder = kind.is_dir() || (kind.is_symlink() && entry.path().is_dir());
-            Some(Item { path: format!("{folder}{name}"), name, is_folder })
+            Some(Item { path: format!("{folder}{name}"), name, is_folder, checkout: None })
         })
         .collect();
     found.sort_by_cached_key(|item| {
@@ -35,6 +36,7 @@ pub fn list_path(path: &str, limit: usize) -> Vec<SearchResult> {
     found
         .into_iter()
         .take(limit)
+        .map(|item| Item { checkout: Checkout::containing(Path::new(&item.path)), ..item })
         .map(|item| match item.is_folder {
             true => SearchResult::Folder { folder: item },
             false => SearchResult::File { file: item },

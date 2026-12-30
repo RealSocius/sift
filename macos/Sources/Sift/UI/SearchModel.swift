@@ -92,7 +92,7 @@ final class SearchModel {
         switch selectedResult {
         case .calculation(let value):
             NSPasteboard.general.replaceContents(with: value)
-        case .app(_, let path), .folder(_, let path), .file(_, let path):
+        case .app(_, let path), .folder(_, let path, _), .file(_, let path, _):
             open(path)
         case .setting(_, let path):
             if SettingsPages.open(path) { recordUse(path, query: query) }
@@ -146,8 +146,8 @@ final class SearchModel {
     func completeSelection() -> Bool {
         guard TypedPath.expand(query) != nil, let selectedResult else { return false }
         switch selectedResult {
-        case .folder(_, let path): query = TypedPath.complete(query, with: path, isFolder: true)
-        case .file(_, let path): query = TypedPath.complete(query, with: path, isFolder: false)
+        case .folder(_, let path, _): query = TypedPath.complete(query, with: path, isFolder: true)
+        case .file(_, let path, _): query = TypedPath.complete(query, with: path, isFolder: false)
         case .calculation, .app, .command, .setting, .webSearch: return false
         }
         return true
@@ -265,7 +265,7 @@ extension SearchResult {
     /// Nil for what isn't a file, folder, or app.
     var pathInFinder: String? {
         switch self {
-        case .app(_, let path), .folder(_, let path), .file(_, let path): path
+        case .app(_, let path), .folder(_, let path, _), .file(_, let path, _): path
         case .calculation, .command, .setting, .webSearch: nil
         }
     }
@@ -273,7 +273,7 @@ extension SearchResult {
     /// What the engine knows it by. Nil for a calculation and a web search.
     var id: String? {
         switch self {
-        case .app(_, let path), .setting(_, let path), .folder(_, let path), .file(_, let path): path
+        case .app(_, let path), .setting(_, let path), .folder(_, let path, _), .file(_, let path, _): path
         case .command(_, let id): id
         case .calculation, .webSearch: nil
         }

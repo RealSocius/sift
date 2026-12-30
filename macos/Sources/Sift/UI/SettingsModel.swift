@@ -21,6 +21,7 @@ final class SettingsModel {
     let indexer: FileIndexer
     let clipboard: ClipboardRecorder
     let plugins: PluginLibrary
+    let pluginInstaller: PluginInstaller
     let menuBarSettingChanged: () -> Void
 
     init(
@@ -30,6 +31,7 @@ final class SettingsModel {
         self.indexer = indexer
         self.clipboard = clipboard
         self.plugins = plugins
+        pluginInstaller = PluginInstaller(library: plugins)
         menuBarSettingChanged = onMenuBarChanged
         searchShortcut = ShortcutRecorder(action: .search) { register(.search, $0) }
         clipboardShortcut = ShortcutRecorder(action: .clipboard) { register(.clipboard, $0) }
@@ -117,5 +119,6 @@ final class SettingsModel {
         usageClearing.reset()
         clipboardClearing.reset()
         quickAI.windowClosed()
+        pluginInstaller.windowClosed()
     }
 }

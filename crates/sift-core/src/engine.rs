@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, mem::discriminant, path::Path};
 
 use crate::{
-    calculator, favorites::Favorites, matching::{file_score, fold, is_confident, is_exact, is_start_of_file, is_typo, FileGuess, Query}, usage::History,
+    calculator, favorites::Favorites, git::Checkout, matching::{fold, is_confident, is_exact, is_typo, FileQuery, Query}, usage::History,
 };
 
 /// An app, a folder or a file.
@@ -11,6 +11,8 @@ pub struct Item {
     pub name: String,
     pub path: String,
     pub is_folder: bool,
+    /// Where it belongs if it is in a Git repository.
+    pub checkout: Option<Checkout>,
 }
 
 /// A page of the system's settings.
@@ -159,14 +161,14 @@ impl Engine {
             // Not in `apps` until the first scan is done.
             "app" if is_directory => {
                 let name = name.trim_end_matches(".app").to_owned();
-                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false } });
+                return Some(SearchResult::App { app: Item { name, path: id.to_owned(), is_folder: false, checkout: None } });
             }
             // A page of the settings. Its name isn't known until those are read.
             "appex" if is_directory => return None,
             _ => {}
         }
         let is_folder = is_directory && !self.packages.contains(extension);
-        let item = Item { name, path: id.to_owned(), is_folder };
+        let item = Item { name, path: id.to_owned(), is_folder, checkout: Checkout::containing(path) };
         Some(if is_folder { SearchResult::Folder { folder: item } } else { SearchResult::File { file: item } })
     }
 
@@ -228,19 +230,17 @@ impl Engine {
             .collect();
         commands.sort_by(|(a_score, a), (b_score, b)| b_score.total_cmp(a_score).then_with(|| a.name.cmp(&b.name)));
         let mut files_lead = false;
-        let mut found = score_files(files, |name| file_score(&typed, name));
+        let mut found = score_files(files, &typed, |query, name| query.score(name));
         // Guesses only help if nothing else fits.
         let is_sure = calculation.is_some()
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
-        // Some file nearly always has a given word in its name, so its name has to
-        // start with it. If all of several words are there, that is no accident.
-        let is_file_meant = found.iter().any(|(score, _)| is_start_of_file(*score) || typed.contains(char::is_whitespace));
+        let is_file_meant = || found.iter().any(|(_, file)| file_query(file, &typed).means(&fold(&file.name)));
         let is_app_meant = || apps.iter().any(|(_, app)| app_names(app).any(|name| query.means(name)));
-        let mut is_meant = is_sure || is_file_meant || is_app_meant();
-        if let Some(mut guess) = FileGuess::new(&typed).filter(|_| found.is_empty() && !is_sure) {
-            found = score_files(files, |name| guess.score(name));
+        let mut is_meant = is_sure || is_app_meant() || is_file_meant();
+        if found.is_empty() && !is_sure {
+            found = score_files(files, &typed, |query, name| query.guess()?.score(name));
             // Otherwise vaguely similar folders would stand above the file that was meant.
             let has_typo = |is_folder| found.iter().any(|(score, file)| file.is_folder == is_folder && is_typo(*score));
             files_lead = has_typo(false) && !has_typo(true);
@@ -327,9 +327,17 @@ fn web_search_place(results: &[SearchResult]) -> usize {
     (1..=LOWEST).rev().find(is_between_groups).unwrap_or(LOWEST)
 }
 
-/// `score` gets names prepared for matching.
-fn score_files(files: &[Item], mut score: impl FnMut(&str) -> Option<f64>) -> Vec<(f64, &Item)> {
-    files.iter().filter_map(|file| Some((score(&fold(&file.name))?, file))).collect()
+/// `score` gets names prepared for matching, as `typed` must be.
+fn score_files<'a>(files: &'a [Item], typed: &str, score: impl Fn(FileQuery, &str) -> Option<f64>) -> Vec<(f64, &'a Item)> {
+    files
+        .iter()
+        .filter_map(|file| Some((score(file_query(file, typed), &fold(&file.name))?, file)))
+        .collect()
+}
+
+fn file_query<'a>(file: &Item, typed: &'a str) -> FileQuery<'a> {
+    let checkout = file.checkout.as_ref().map(Checkout::names);
+    FileQuery::new(typed, checkout.as_deref())
 }
 
 /// Moves the item that `is_pinned` accepts to the front. Returns whether there
@@ -364,10 +372,15 @@ fn sort(group: &mut [(f64, &Item)]) {
             .total_cmp(a_score)
             .then_with(|| a.name.chars().count().cmp(&b.name.chars().count()))
             .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| is_in_worktree(a).cmp(&is_in_worktree(b)))
             // Files closer to the home folder first.
             .then_with(|| a.path.len().cmp(&b.path.len()))
             .then_with(|| a.path.cmp(&b.path))
     });
+}
+
+fn is_in_worktree(item: &Item) -> bool {
+    item.checkout.as_ref().is_some_and(Checkout::is_worktree)
 }
 
 /// Keeps many copies of one name, such as in several checkouts of a project,
@@ -407,7 +420,7 @@ mod tests {
     use crate::index::tests::Disk;
 
     fn item(name: &str, path: &str) -> Item {
-        Item { name: name.into(), path: path.into(), is_folder: false }
+        Item { name: name.into(), path: path.into(), is_folder: false, checkout: None }
     }
 
     fn folder(name: &str, path: &str) -> Item {
@@ -567,6 +580,12 @@ mod tests {
         for query in ["wetter", "weatherman", "kino", "how to center a div", "weather berlin", "atherman", "x"] {
             assert_eq!(listed(&engine, query, &files, 9)[0], "web", "{query}");
         }
+        // The name of a repository doesn't make up for a file that merely contains the rest.
+        let checkout = Checkout { repository: "sift".into(), worktree: None, root: "/sift".into() };
+        let in_sift = |name: &str| Item { checkout: Some(checkout.clone()), ..item(name, &format!("/sift/{name}")) };
+        let files = [in_sift("README.md"), in_sift("old-weather.txt")];
+        assert_eq!(listed(&engine, "sift readme", &files, 9), ["file README.md", "web"]);
+        assert_eq!(listed(&engine, "sift weather", &files, 9), ["web", "file old-weather.txt"]);
         // It takes a place of its own, and never shows for nothing.
         assert_eq!(listed(&engine, "s", &[], 1), ["web"]);
         assert_eq!(engine.search("s", &[], 0, 0), []);
@@ -729,8 +748,19 @@ mod tests {
     }
 
     #[test]
+    fn main_checkout_leads_its_worktrees() {
+        let file = |root: &str, worktree: Option<&str>| Item {
+            checkout: Some(Checkout { repository: "app".into(), worktree: worktree.map(Into::into), root: root.into() }),
+            ..item("notes.md", &format!("{root}/notes.md"))
+        };
+        let files = [file("/one", Some("one")), file("/projects/app", None)];
+        let results = Engine::default().search("notes", &files, 9, 0);
+        assert_eq!(results[0].path(), Some("/projects/app/notes.md"));
+    }
+
+    #[test]
     fn typos_lead_vague_matches() {
-        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder };
+        let item = |name: &str, is_folder| Item { name: name.into(), path: format!("/{name}"), is_folder, checkout: None };
         let files = [item("retry-failed-messenger-messages", true), item("README.md", false)];
         let mut engine = Engine::default();
         let paths = |engine: &Engine, files: &[Item]| -> Vec<String> {

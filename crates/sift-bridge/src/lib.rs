@@ -14,6 +14,27 @@ pub struct Item {
     pub name: String,
     pub path: String,
     pub is_folder: bool,
+    pub checkout: Option<Checkout>,
+}
+
+/// Where a file belongs in Git; see `sift_core::Checkout`.
+#[derive(uniffi::Record)]
+pub struct Checkout {
+    pub repository: String,
+    pub worktree: Option<String>,
+    pub root: String,
+}
+
+impl From<sift_core::Checkout> for Checkout {
+    fn from(sift_core::Checkout { repository, worktree, root }: sift_core::Checkout) -> Self {
+        Self { repository, worktree, root }
+    }
+}
+
+impl From<Checkout> for sift_core::Checkout {
+    fn from(Checkout { repository, worktree, root }: Checkout) -> Self {
+        Self { repository, worktree, root }
+    }
 }
 
 /// A page of System Settings. `other_names` are its names in other languages.
@@ -38,8 +59,8 @@ pub enum SearchResult {
     App { name: String, path: String },
     Command { name: String, id: String },
     Setting { name: String, path: String },
-    Folder { name: String, path: String },
-    File { name: String, path: String },
+    Folder { name: String, path: String, checkout: Option<Checkout> },
+    File { name: String, path: String, checkout: Option<Checkout> },
     /// Look for what was typed on the web.
     WebSearch,
 }
@@ -224,7 +245,11 @@ impl SiftEngine {
         // Its own line, so that the engine is free again while the index is searched.
         let opened = self.lock().opened();
         let found = index.index.candidates(&query, &opened).into_iter();
-        found.map(|sift_core::Item { name, path, is_folder }| Item { name, path, is_folder }).collect()
+        found
+            .map(|sift_core::Item { name, path, is_folder, checkout }| {
+                Item { name, path, is_folder, checkout: checkout.map(Checkout::from) }
+            })
+            .collect()
     }
 }
 
@@ -362,6 +387,12 @@ impl From<sift_core::ClipboardEntry> for ClipboardEntry {
     }
 }
 
+/// Where the file or folder at `path` belongs in Git. Reads the disk.
+#[uniffi::export]
+pub fn find_checkout(path: String) -> Option<Checkout> {
+    sift_core::Checkout::containing(Path::new(&path)).map(Checkout::from)
+}
+
 /// What is on the disk at a path that is still being typed; see
 /// `sift_core::list_path`.
 #[uniffi::export]
@@ -379,8 +410,12 @@ fn from_core(results: Vec<sift_core::SearchResult>) -> Vec<SearchResult> {
                 SearchResult::Command { name: command.name, id: command.id }
             }
             sift_core::SearchResult::Setting { page } => SearchResult::Setting { name: page.name, path: page.path },
-            sift_core::SearchResult::Folder { folder } => SearchResult::Folder { name: folder.name, path: folder.path },
-            sift_core::SearchResult::File { file } => SearchResult::File { name: file.name, path: file.path },
+            sift_core::SearchResult::Folder { folder: sift_core::Item { name, path, checkout, .. } } => {
+                SearchResult::Folder { name, path, checkout: checkout.map(Checkout::from) }
+            }
+            sift_core::SearchResult::File { file: sift_core::Item { name, path, checkout, .. } } => {
+                SearchResult::File { name, path, checkout: checkout.map(Checkout::from) }
+            }
             sift_core::SearchResult::WebSearch => SearchResult::WebSearch,
         })
         .collect()
@@ -389,7 +424,9 @@ fn from_core(results: Vec<sift_core::SearchResult>) -> Vec<SearchResult> {
 fn into_core(items: Vec<Item>) -> Vec<sift_core::Item> {
     items
         .into_iter()
-        .map(|Item { name, path, is_folder }| sift_core::Item { name, path, is_folder })
+        .map(|Item { name, path, is_folder, checkout }| {
+            sift_core::Item { name, path, is_folder, checkout: checkout.map(sift_core::Checkout::from) }
+        })
         .collect()
 }
 
