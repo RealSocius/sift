@@ -22,31 +22,35 @@ final class SearchModel {
         didSet { onLayoutChanged() }
     }
 
-    @ObservationIgnored var onCommand: (BuiltInCommand) -> Void = { _ in }
+    @ObservationIgnored var onCommand: (LauncherCommand) -> Void = { _ in }
     @ObservationIgnored var onLayoutChanged: () -> Void = {}
     @ObservationIgnored private let engine: SiftEngine
     @ObservationIgnored private let indexer: FileIndexer
     @ObservationIgnored private let fileSearch: FileSearch
+    @ObservationIgnored private let plugins: PluginLibrary
     @ObservationIgnored private var files: [Item] = []
     /// Concurrent, so a slow disk only holds up its own folders.
     @ObservationIgnored private let pathQueue = DispatchQueue(
         label: "dev.sift.Sift.paths", qos: .userInitiated, attributes: .concurrent
     )
 
-    init(engine: SiftEngine, indexer: FileIndexer) {
+    init(engine: SiftEngine, indexer: FileIndexer, plugins: PluginLibrary) {
         self.engine = engine
         self.indexer = indexer
         fileSearch = FileSearch(engine: engine, indexer: indexer)
+        self.plugins = plugins
     }
 
     func reset() {
         fileSearch.cancel()
         isSearching = false
         files = []
+        plugins.reload()
+        engine.setCommands(commands: BuiltInCommand.all + plugins.searchable)
         favorites = Set(engine.favorites())
         selectedAction = nil
         query = ""
-        updateResults()  // What to start with may have changed.
+        updateResults()
         selection = 0
     }
 
@@ -72,6 +76,10 @@ final class SearchModel {
         self.selectedAction = (selectedAction + offset + actions.count) % actions.count
     }
 
+    func command(id: String) -> LauncherCommand? {
+        LauncherCommand(id: id, plugins: plugins)
+    }
+
     func moveSelection(by offset: Int) {
         guard !results.isEmpty else { return }
         selection = (selection + offset + results.count) % results.count
@@ -82,13 +90,13 @@ final class SearchModel {
         guard let selectedResult else { return false }
         switch selectedResult {
         case .calculation(let value):
-            copy(value)
+            NSPasteboard.general.replaceContents(with: value)
         case .app(_, let path), .folder(_, let path), .file(_, let path):
             open(path)
         case .setting(_, let path):
             if SettingsPages.open(path) { recordUse(path, query: query) }
         case .command(_, let id):
-            guard let command = BuiltInCommand(rawValue: id) else {
+            guard let command = command(id: id) else {
                 logger.error("Unknown command: \(id, privacy: .public)")
                 return false
             }
@@ -125,7 +133,7 @@ final class SearchModel {
     /// Returns false if the selected result has no path.
     func copySelectionPath() -> Bool {
         guard let path = selectedResult?.pathInFinder else { return false }
-        copy(path)
+        NSPasteboard.general.replaceContents(with: path)
         recordUse(path, query: query)
         return true
     }
@@ -140,11 +148,6 @@ final class SearchModel {
         case .calculation, .app, .command, .setting: return false
         }
         return true
-    }
-
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func open(_ path: String) {

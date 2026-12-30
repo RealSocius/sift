@@ -13,6 +13,7 @@ final class SettingsTabs: NSTabViewController {
         add(GeneralSettings(model: model), title: "General", symbol: "gearshape")
         add(SearchSettings(model: model), title: "Search", symbol: "magnifyingglass")
         add(ClipboardSettings(model: model), title: "Clipboard", symbol: "clipboard")
+        add(PluginSettings(model: model), title: "Plugins", symbol: "puzzlepiece.extension")
     }
 
     @available(*, unavailable)

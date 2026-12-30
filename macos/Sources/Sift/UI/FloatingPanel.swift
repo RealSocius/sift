@@ -48,10 +48,12 @@ class FloatingPanel: NSPanel {
         orderOut(nil)
     }
 
-    /// Clicking elsewhere dismisses the panel.
+    /// Whether clicking elsewhere dismisses the panel.
+    var hidesWhenInactive: Bool { true }
+
     override func resignKey() {
         super.resignKey()
-        hide()
+        if hidesWhenInactive { hide() }
     }
 
     /// Handles navigation before the text field sees it.
