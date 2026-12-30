@@ -110,6 +110,11 @@ Before you type, Sift shows your favorites and the last three things you opened 
 
 Type a question and press <kbd>⇥</kbd>. The answer appears as Claude writes it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/quick-ai-dark.png">
+  <img src="docs/images/quick-ai-light.png" width="640" alt="Sift showing Claude's answers to a question and a follow-up">
+</picture>
+
 | Press | To |
 |---|---|
 | <kbd>↩</kbd> | Ask what you typed next, or copy the answer and close Sift |
