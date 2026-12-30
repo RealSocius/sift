@@ -35,7 +35,10 @@ struct SearchView: View {
         .panelBackground()
         .overlay(alignment: .bottomTrailing) {
             if let selectedAction = model.selectedAction {
-                ActionMenu(actions: model.actions, selection: selectedAction, onPerform: onPerform)
+                ActionMenu(
+                    entries: model.actions.map { ActionMenu.Entry(title: $0.title, keys: $0.keys) },
+                    selection: selectedAction, onPerform: { onPerform(model.actions[$0]) }
+                )
             }
         }
     }
@@ -49,7 +52,7 @@ struct SearchView: View {
                         VStack(spacing: 0) {
                             if let title = model.headers[index] { GroupHeader(title: title) }
                             ResultRow(
-                                result: result, isSelected: index == model.selection,
+                                result: result, command: command(for: result), isSelected: index == model.selection,
                                 isFavorite: result.id.map(model.favorites.contains) ?? false,
                                 // Otherwise the title of its group says it.
                                 showsKind: model.headers.isEmpty || model.isStart
@@ -62,7 +65,6 @@ struct SearchView: View {
                     }
                 }
                 .padding(.horizontal, PanelLayout.listInset)
-                .padding(.bottom, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
             .fadingBottomEdge()
@@ -85,12 +87,19 @@ struct SearchView: View {
             }
         }
     }
+
+    private func command(for result: SearchResult) -> LauncherCommand? {
+        guard case .command(_, let id) = result else { return nil }
+        return model.command(id: id)
+    }
 }
 
 private struct ResultRow: View {
     static let height: CGFloat = 46
 
     let result: SearchResult
+    /// Nil for everything else.
+    let command: LauncherCommand?
     let isSelected: Bool
     let isFavorite: Bool
     let showsKind: Bool
@@ -130,14 +139,18 @@ private struct ResultRow: View {
         case .calculation: SymbolIcon(symbol: "equal", color: .orange)
         case .app(_, let path), .folder(_, let path), .file(_, let path): IconView(source: .file(path))
         case .setting(_, let path): IconView(source: .settingsPage(path))
-        case .command(_, let id): SymbolIcon(symbol: BuiltInCommand(rawValue: id)?.symbol ?? "questionmark", color: .red)
+        case .command:
+            if let command {
+                SymbolIcon(symbol: command.symbol, color: command.pluginName == nil ? .red : .indigo)
+            }
         }
     }
 
     /// Tells apart results that share a name.
     private var detail: String? {
         switch result {
-        case .calculation, .app, .command, .setting: nil
+        case .calculation, .app, .setting: nil
+        case .command: command?.pluginName
         case .folder(_, let path), .file(_, let path):
             ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
         }

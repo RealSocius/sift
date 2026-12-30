@@ -54,7 +54,6 @@ struct ClipboardView: View {
                     }
                 }
                 .padding(.horizontal, PanelLayout.listInset)
-                .padding(.bottom, PanelLayout.listInset)
             }
             .scrollIndicators(.never)
             .fadingBottomEdge()

@@ -5,6 +5,8 @@ struct PanelSearchField: View {
     static let height: CGFloat = 64
 
     var symbol = "magnifyingglass"
+    /// Shows a button to go back instead of the symbol.
+    var onBack: (() -> Void)?
     let prompt: String
     @Binding var text: String
     var isSearching = false
@@ -12,10 +14,14 @@ struct PanelSearchField: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: IconView.size)
+            if let onBack {
+                PanelButton(symbol: "chevron.left", label: "Back", onPress: onBack)
+            } else {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: IconView.size)
+            }
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
@@ -34,6 +40,27 @@ struct PanelSearchField: View {
         .padding(.horizontal, PanelLayout.contentInset)
         .frame(height: Self.height)
         .onAppear { isFocused = true }
+    }
+}
+
+struct PanelButton: View {
+    let symbol: String
+    let label: String
+    let onPress: () -> Void
+
+    var body: some View {
+        Button(action: onPress) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: IconView.size, height: IconView.size)
+                .background(.primary.opacity(0.08), in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 
@@ -113,12 +140,14 @@ struct SymbolIcon: View {
 }
 
 extension View {
-    /// Lets rows fade out above the footer instead of cutting them off.
+    /// Lets rows fade out above the footer instead of cutting them off. The
+    /// margin keeps the last and the selected row clear of that.
     func fadingBottomEdge() -> some View {
-        mask {
+        contentMargins(.bottom, PanelLayout.listInset, for: .scrollContent).mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 18)
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: PanelLayout.listInset)
             }
         }
     }

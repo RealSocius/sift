@@ -24,10 +24,11 @@ pub struct SettingsPage {
     pub path: String,
 }
 
-/// Something Sift itself can do.
+/// Something Sift itself or a plugin can do.
 #[derive(uniffi::Record)]
 pub struct Command {
     pub name: String,
+    pub other_names: Vec<String>,
     pub id: String,
 }
 
@@ -167,7 +168,9 @@ impl SiftEngine {
 
     /// Replaces the set of commands to search.
     pub fn set_commands(&self, commands: Vec<Command>) {
-        let commands = commands.into_iter().map(|Command { name, id }| sift_core::Command { name, id });
+        let commands = commands
+            .into_iter()
+            .map(|Command { name, other_names, id }| sift_core::Command { name, other_names, id });
         self.lock().set_commands(commands.collect());
     }
 
