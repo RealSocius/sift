@@ -132,7 +132,7 @@ private struct PluginStatusBar: View {
             }
         } else {
             HStack(spacing: 6) {
-                SymbolIcon(symbol: page.call.command.symbol, color: .indigo)
+                PluginIcon(command: page.call.command)
                 Text(page.call.command.name)
             }
         }

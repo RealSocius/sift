@@ -15,13 +15,6 @@ enum LauncherCommand {
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .builtIn(let command): command.symbol
-        case .plugin(let command): command.symbol
-        }
-    }
-
     /// Nil for what Sift itself can do.
     var pluginName: String? {
         switch self {

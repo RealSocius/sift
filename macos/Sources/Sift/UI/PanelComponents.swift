@@ -126,6 +126,8 @@ struct PanelFooter<Status: View, Keys: View>: View {
 
 /// Makes a symbol look like the icon of an app.
 struct SymbolIcon: View {
+    static let size: CGFloat = 25
+
     let symbol: String
     let color: Color
 
@@ -133,7 +135,7 @@ struct SymbolIcon: View {
         Image(systemName: symbol)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 25, height: 25)
+            .frame(width: Self.size, height: Self.size)
             .background(color.gradient, in: RoundedRectangle(cornerRadius: 7))
             .frame(width: IconView.size)
     }

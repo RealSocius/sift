@@ -63,7 +63,7 @@ struct PluginRepository {
             throw PluginError("This repository isn’t a Sift plugin. It has no plugin.json at the top level.")
         }
         do {
-            return try PluginManifest.read(data)
+            return try PluginManifest.read(data, in: nil)
         } catch {
             throw PluginError("There is a mistake in the plugin.json. " + PluginDecoding.explain(error))
         }

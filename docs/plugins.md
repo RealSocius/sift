@@ -50,6 +50,7 @@ Search for `greet` or `hello`.
 | Key | Meaning |
 |---|---|
 | `name` | Shown below the commands, and finds them too |
+| `image` | Optional [picture](#images) in the plugin's folder, such as its logo. Shown instead of the symbols of the commands |
 | `commands[].id` | Unique within the plugin |
 | `commands[].name` | What to search for |
 | `commands[].symbol` | Optional name of an [SF Symbol](https://developer.apple.com/sf-symbols/) |

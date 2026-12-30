@@ -18,7 +18,7 @@ final class PluginLibrary {
         guard PluginSetting.isOn else { return }
         for folder in Self.pluginFolders() {
             let manifest = Result {
-                try PluginManifest.read(Data(contentsOf: folder.appendingPathComponent("plugin.json")))
+                try PluginManifest.read(Data(contentsOf: folder.appendingPathComponent("plugin.json")), in: folder)
             }
             plugins.append(Self.makePlugin(of: manifest, in: folder))
             if let manifest = try? manifest.get() {
@@ -48,7 +48,7 @@ final class PluginLibrary {
         case .success(let manifest):
             return InstalledPlugin(
                 folder: folder, name: manifest.name, commandNames: manifest.commands.map(\.name),
-                problem: nil, hasRepository: hasRepository
+                problem: manifest.imageProblem, hasRepository: hasRepository
             )
         case .failure(let error):
             return InstalledPlugin(
@@ -67,6 +67,7 @@ final class PluginLibrary {
                 name: command.name,
                 pluginName: manifest.name,
                 symbol: command.symbol ?? "puzzlepiece.extension",
+                image: manifest.image?.image,
                 folder: folder,
                 run: command.run
             )
