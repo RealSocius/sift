@@ -11,7 +11,8 @@ struct PluginView: View {
             if let page = model.page {
                 // A new page starts at the top, with the keyboard in its first field.
                 PluginPageView(
-                    page: page, onBack: onBack, onClose: onClose, onPerform: { model.perform(at: $0) }
+                    page: page, onBack: onBack, onClose: onClose,
+                    onPerform: { if let action = $0 { model.perform(action) } else { model.perform(at: 0) } }
                 )
                 .id(page.id)
                 PluginStatusBar(model: model, page: page)
@@ -48,7 +49,7 @@ private struct PluginPageView: View {
     let page: PluginPage
     let onBack: () -> Void
     let onClose: () -> Void
-    let onPerform: (Int) -> Void
+    let onPerform: (PluginAction?) -> Void
 
     var body: some View {
         VStack(spacing: 0) {

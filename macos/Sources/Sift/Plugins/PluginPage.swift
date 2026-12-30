@@ -46,7 +46,7 @@ final class PluginPage: Identifiable {
     var actions: [PluginAction] {
         switch content {
         // Return is meant for what the user typed, not for what is still there.
-        case .list(let model): model.isSearching ? [] : model.selectedItem?.actions ?? []
+        case .list(let model): model.isSearching ? [] : model.selectedItem?.actions?.returnFirst ?? []
         case .text(let text): text.actions ?? []
         case .form, nil: []
         }

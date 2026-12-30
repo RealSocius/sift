@@ -4,12 +4,15 @@ struct PluginListView: View {
     @Bindable var model: PluginListModel
     let symbol: String
     let onBack: () -> Void
-    /// With the position of the action.
-    let onPerform: (Int) -> Void
+    /// Without an action, does what Return would.
+    let onPerform: (PluginAction?) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelSearchField(onBack: onBack, prompt: model.list.placeholder ?? "Search", text: $model.query)
+            PanelSearchField(
+                onBack: onBack, prompt: model.list.placeholder ?? "Search", text: $model.query,
+                isSearching: model.isSearching
+            )
             if model.items.isEmpty {
                 Text(emptyText)
                     .foregroundStyle(.secondary)
@@ -34,9 +37,11 @@ struct PluginListView: View {
                             if let title = model.headers[index] {
                                 GroupHeader(title: title)
                             }
-                            PluginRow(item: item, symbol: symbol, isSelected: index == model.selection)
-                                .onTapGesture { model.selection = index }
-                                .simultaneousGesture(TapGesture(count: 2).onEnded { onPerform(0) })
+                            PluginRow(item: item, symbol: symbol, isSelected: index == model.selection) { action in
+                                model.selection = index
+                                onPerform(action)
+                            }
+                            .onTapGesture { model.selection = index }
                         }
                     }
                 }
@@ -53,12 +58,29 @@ struct PluginListView: View {
 }
 
 private struct PluginRow: View {
+    private static let maxButtons = 3
+
     let item: PluginList.Item
     /// Shown if the item has a picture that can't be read.
     let symbol: String
     let isSelected: Bool
+    /// Without an action, does what Return would.
+    let onPerform: (PluginAction?) -> Void
 
     var body: some View {
+        HStack(spacing: 12) {
+            content
+                .contentShape(Rectangle())
+                // Not on the buttons, where two quick clicks mean the button twice.
+                .simultaneousGesture(TapGesture(count: 2).onEnded { onPerform(nil) })
+            PluginButtons(actions: (item.actions ?? []).buttons(atMost: Self.maxButtons)) { onPerform($0) }
+        }
+        .lineLimit(1)
+        .padding(.vertical, 8)
+        .panelRow(isSelected: isSelected)
+    }
+
+    private var content: some View {
         HStack(spacing: 12) {
             if let image = item.image { PluginImageView(image: image, size: 40, symbol: symbol) }
             VStack(alignment: .leading, spacing: 5) {
@@ -68,8 +90,5 @@ private struct PluginRow: View {
                 }
             }
         }
-        .lineLimit(1)
-        .padding(.vertical, 8)
-        .panelRow(isSelected: isSelected)
     }
 }

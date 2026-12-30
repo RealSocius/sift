@@ -106,6 +106,8 @@ To reload a page, Sift runs the call that opened it again: with <kbd>⌘</kbd> <
 
 An item has an `id`, `lines`, and an optional [`image`](#images), `actions`, and `keywords`. Each line has parts on the `left`, the `right`, or both. A part can have a `text`, an `icon` (SF Symbol), a `tag` (text on a colored background), and a [`progress`](#progress) in one `color`: `primary`, `secondary`, `red`, `orange`, `yellow`, `green`, `blue`, or `purple`.
 
+Actions with an `icon` (SF Symbol) are buttons too, up to three.
+
 Typing filters by everything the lines show, and by the `keywords`.
 
 With `search`, typing doesn't filter. Once the user pauses, Sift runs the command with these arguments and `{"values": {"query": "…"}}` on standard input, and shows the items of the list in the answer. If the user types on, Sift ends that run and starts a new one. An empty field shows the first list again.
@@ -179,7 +181,7 @@ The path of a picture in the plugin's folder, or in the one in `SIFT_DATA`. Sift
 
 ### Actions
 
-<kbd>↩</kbd> runs the first action, <kbd>⌘</kbd> <kbd>↩</kbd> the second, and <kbd>⌘</kbd> <kbd>K</kbd> shows all. An action has a `title` and one of these:
+<kbd>↩</kbd> runs the first action, or the one with `"default": true`. <kbd>⌘</kbd> <kbd>↩</kbd> runs the next one, and <kbd>⌘</kbd> <kbd>K</kbd> shows all. An action has a `title` and one of these:
 
 | Key | What it does |
 |---|---|

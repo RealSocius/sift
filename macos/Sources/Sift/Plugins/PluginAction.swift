@@ -10,9 +10,9 @@ struct PluginAction: Decodable {
     }
 
     let title: String
-    /// Name of an SF Symbol. Makes it a button on a widget.
+    /// Name of an SF Symbol. Makes it a button.
     let icon: String?
-    /// Whether Return runs it on a widget, wherever its button is.
+    /// Whether Return runs it, wherever its button is.
     let isDefault: Bool
     let shortcut: PluginShortcut?
     /// Asked before the action runs.
@@ -42,6 +42,21 @@ struct PluginAction: Decodable {
                 codingPath: decoder.codingPath, debugDescription: "An action needs “open”, “copy”, or “run”"
             ))
         }
+    }
+}
+
+extension [PluginAction] {
+    /// The one for Return first, then as the plugin ordered them.
+    var returnFirst: [PluginAction] {
+        guard let index = firstIndex(where: \.isDefault) else { return self }
+        return [self[index]] + self[..<index] + self[(index + 1)...]
+    }
+
+    /// In the plugin's order. If there are too many, the one for Return stays.
+    func buttons(atMost limit: Int) -> [PluginAction] {
+        let buttons = filter { $0.icon != nil }
+        guard let index = buttons.firstIndex(where: \.isDefault), index >= limit else { return Array(buttons.prefix(limit)) }
+        return buttons.prefix(limit - 1) + [buttons[index]]
     }
 }
 
