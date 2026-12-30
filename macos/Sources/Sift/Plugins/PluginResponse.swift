@@ -91,6 +91,8 @@ struct PluginList: Decodable {
     let emptyText: String?
     let sections: [Section]
     let refresh: Double?
+    /// Arguments that make the plugin search for what the user types.
+    let search: [String]?
 }
 
 struct PluginText: Decodable {

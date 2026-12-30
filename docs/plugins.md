@@ -102,10 +102,13 @@ To reload a page, Sift runs the call that opened it again: with <kbd>⌘</kbd> <
 | `sections[].items` | See below |
 | `title`, `placeholder`, `emptyText` | Optional texts |
 | `refresh` | Optional seconds until it loads again, at least 1 |
+| `search` | Optional arguments, such as `["find"]`, if the plugin should search itself |
 
 An item has an `id`, `lines`, and an optional [`image`](#images), `actions`, and `keywords`. Each line has parts on the `left`, the `right`, or both. A part can have a `text`, an `icon` (SF Symbol), a `tag` (text on a colored background), and a [`progress`](#progress) in one `color`: `primary`, `secondary`, `red`, `orange`, `yellow`, `green`, `blue`, or `purple`.
 
 Typing filters by everything the lines show, and by the `keywords`.
+
+With `search`, typing doesn't filter. Once the user pauses, Sift runs the command with these arguments and `{"values": {"query": "…"}}` on standard input, and shows the items of the list in the answer. If the user types on, Sift ends that run and starts a new one. An empty field shows the first list again.
 
 ### Text
 

@@ -11,13 +11,18 @@ struct PluginListView: View {
         VStack(spacing: 0) {
             PanelSearchField(onBack: onBack, prompt: model.list.placeholder ?? "Search", text: $model.query)
             if model.items.isEmpty {
-                Text(model.query.isEmpty ? model.list.emptyText ?? "Nothing here" : "No matches")
+                Text(emptyText)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 list
             }
         }
+    }
+
+    private var emptyText: String {
+        if model.isSearching { return "Searching…" }
+        return model.query.isEmpty ? model.list.emptyText ?? "Nothing here" : "No matches"
     }
 
     private var list: some View {

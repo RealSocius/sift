@@ -125,7 +125,7 @@ private struct PluginStatusBar: View {
             PluginMessageView(message: message)
         } else if let errorMessage = page.errorMessage, page.content != nil {
             Label(errorMessage, systemImage: "xmark.circle.fill").foregroundStyle(.red)
-        } else if page.isLoading {
+        } else if page.isBusy {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(page.title)
