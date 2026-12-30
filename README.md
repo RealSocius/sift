@@ -27,7 +27,7 @@
 - **Answers questions.** Type one, press <kbd>⇥</kbd>, and Claude answers right there, through Claude Code or your own API key.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
-- **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text.
+- **Runs your own plugins**, if you allow it: small programs in any language that show lists, forms, and text, or what is going on right above your favorites.
 - **Learns what you use.** What you open often and recently ranks higher, and what you keep picking for a search moves to the top of it.
 - **Stays private.** No Sift account, no tracking. Sift itself goes online only when you ask Claude something or check for updates.
 - **Feels at home on your Mac.** Native Swift interface, small Rust core, no Electron.
@@ -152,6 +152,8 @@ To paste, Sift needs Accessibility access, which you can allow at the bottom of 
 
 A plugin is a folder in `~/.config/sift/plugins` with a `plugin.json` and a program in any language. Turn on **Allow plugins** in the settings, then search for its commands by their name or the plugin's. [How to write one](docs/plugins.md).
 
+Some plugins also have widgets, such as the song that is playing. They stand above your favorites when you open Sift. You turn on each one in the settings, and it runs only while you can see it.
+
 Plugins are programs like any other: they can read your files and go online. Only add those you trust. They don't get the access you gave Sift itself, such as Full Disk Access.
 
 <picture>
@@ -243,6 +245,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Fuzzy file search
 - [x] Quick answers from Claude
 - [x] Plugins
+- [x] Widgets from plugins
 - [ ] Notarized download
 
 Not planned: snippets, sync, or other platforms.

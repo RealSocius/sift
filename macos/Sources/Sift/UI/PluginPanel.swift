@@ -88,15 +88,8 @@ final class PluginPanel: FloatingPanel {
     /// What the keys do whether or not the menu is open. Not Return alone,
     /// which depends on that.
     private func performShortcut(_ event: NSEvent) -> Bool {
-        let index = model.currentActions.firstIndex { action in
-            action.shortcut.map { event.isShortcut($0.character, $0.modifiers) } ?? false
-        }
-        if let index {
-            model.perform(at: index)
-            return true
-        }
-        guard Self.isReturn(event), event.modifierFlags.contains(.command) else { return false }
-        model.perform(at: 1)
+        guard let index = model.currentActions.index(for: event) else { return false }
+        model.perform(at: index)
         return true
     }
 
@@ -137,5 +130,17 @@ final class PluginPanel: FloatingPanel {
         guard Self.isReturn(event), event.modifierFlags.contains(.command) else { return false }
         model.submit()
         return true
+    }
+}
+
+extension [PluginAction] {
+    /// The one with these keys as its shortcut, or the second for Command-Return.
+    func index(for event: NSEvent) -> Int? {
+        let index = firstIndex { action in
+            action.shortcut.map { event.isShortcut($0.character, $0.modifiers) } ?? false
+        }
+        if let index { return index }
+        let isReturn = [kVK_Return, kVK_ANSI_KeypadEnter].contains(Int(event.keyCode))
+        return isReturn && event.modifierFlags.contains(.command) ? 1 : nil
     }
 }

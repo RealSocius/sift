@@ -14,12 +14,14 @@ final class PluginLibrary {
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/sift/plugins")
 
     private(set) var commands: [PluginCommand] = []
+    private(set) var widgets: [PluginCommand] = []
     private(set) var pluginNames: [String] = []
     private(set) var problems: [Problem] = []
 
     /// Reads the folder again. Finds nothing while plugins are off.
     func reload() {
         commands = []
+        widgets = []
         pluginNames = []
         problems = []
         guard PluginSetting.isOn else { return }
@@ -27,7 +29,8 @@ final class PluginLibrary {
             do {
                 let manifest = try Self.readManifest(in: folder)
                 pluginNames.append(manifest.name)
-                commands += Self.makeCommands(of: manifest, in: folder)
+                commands += Self.makeCommands(manifest.commands, kind: "plugin", of: manifest, in: folder)
+                widgets += Self.makeCommands(manifest.widgets ?? [], kind: "widget", of: manifest, in: folder)
             } catch {
                 problems.append(Problem(plugin: folder.lastPathComponent, reason: PluginDecoding.explain(error)))
             }
@@ -51,19 +54,23 @@ final class PluginLibrary {
     private static func readManifest(in folder: URL) throws -> PluginManifest {
         let data = try Data(contentsOf: folder.appendingPathComponent("plugin.json"))
         let manifest = try JSONDecoder().decode(PluginManifest.self, from: data)
-        guard Set(manifest.commands.map(\.id)).count == manifest.commands.count else {
-            throw PluginError("Two commands have the same id.")
-        }
-        guard manifest.commands.allSatisfy({ !$0.run.isEmpty }) else {
-            throw PluginError("A command has nothing to run.")
+        for (kind, commands) in [("command", manifest.commands), ("widget", manifest.widgets ?? [])] {
+            guard Set(commands.map(\.id)).count == commands.count else {
+                throw PluginError("Two \(kind)s have the same id.")
+            }
+            guard commands.allSatisfy({ !$0.run.isEmpty }) else {
+                throw PluginError("A \(kind) has nothing to run.")
+            }
         }
         return manifest
     }
 
-    private static func makeCommands(of manifest: PluginManifest, in folder: URL) -> [PluginCommand] {
-        manifest.commands.map { command in
+    private static func makeCommands(
+        _ commands: [PluginManifest.Command], kind: String, of manifest: PluginManifest, in folder: URL
+    ) -> [PluginCommand] {
+        commands.map { command in
             PluginCommand(
-                id: "plugin:\(folder.lastPathComponent)/\(command.id)",
+                id: "\(kind):\(folder.lastPathComponent)/\(command.id)",
                 name: command.name,
                 pluginName: manifest.name,
                 symbol: command.symbol ?? "puzzlepiece.extension",

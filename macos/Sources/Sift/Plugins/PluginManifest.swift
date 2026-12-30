@@ -13,11 +13,13 @@ struct PluginManifest: Decodable {
 
     let name: String
     let commands: [Command]
+    /// Described like commands, but Sift runs them itself if the user turns them on.
+    let widgets: [Command]?
 }
 
-/// A command of a plugin, ready to run.
+/// A command or widget of a plugin, ready to run.
 struct PluginCommand: Hashable {
-    /// Tells apart commands of different plugins.
+    /// Tells apart those of different plugins.
     let id: String
     let name: String
     let pluginName: String

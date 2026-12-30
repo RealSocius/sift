@@ -3,6 +3,7 @@ import Foundation
 /// What a plugin prints as JSON. See docs/plugins.md.
 struct PluginResponse: Decodable {
     let view: PluginContent?
+    let widget: PluginWidget?
     let message: PluginMessage?
     let copy: PluginCopy?
 }
@@ -61,6 +62,8 @@ struct PluginList: Decodable {
 
     struct Item: Decodable, Identifiable {
         let id: String
+        /// Beside the lines.
+        let image: PluginImage?
         let lines: [Line]
         /// Found by these too, besides what the lines show.
         let keywords: [String]?
@@ -79,6 +82,7 @@ struct PluginList: Decodable {
         let icon: String?
         /// Text on a colored background.
         let tag: String?
+        let progress: PluginProgress?
         let color: PluginColor?
     }
 
