@@ -41,13 +41,15 @@ pub enum SearchResult {
     Setting { page: SettingsPage },
     Folder { folder: Item },
     File { file: Item },
+    /// Look for what was typed on the web.
+    WebSearch,
 }
 
 impl SearchResult {
-    /// `None` for a calculation.
+    /// `None` for a calculation and a web search.
     pub(crate) fn path(&self) -> Option<&str> {
         match self {
-            Self::Calculation { .. } => None,
+            Self::Calculation { .. } | Self::WebSearch => None,
             Self::App { app: item } | Self::Folder { folder: item } | Self::File { file: item } => Some(&item.path),
             Self::Setting { page } => Some(&page.path),
             Self::Command { command } => Some(&command.id),
@@ -71,6 +73,7 @@ pub struct Engine {
     commands: Vec<Command>,
     /// Extensions of folders that count as files, such as `numbers`.
     packages: HashSet<String>,
+    offers_web_search: bool,
     history: History,
     favorites: Favorites,
 }
@@ -96,6 +99,11 @@ impl Engine {
     /// Replaces the extensions of folders that count as files.
     pub fn set_packages(&mut self, extensions: HashSet<String>) {
         self.packages = extensions;
+    }
+
+    /// Whether `search` also offers to look on the web.
+    pub fn set_offers_web_search(&mut self, offers: bool) {
+        self.offers_web_search = offers;
     }
 
     /// Paths, or the ids of commands, in the order they were added.
@@ -184,12 +192,15 @@ impl Engine {
     /// first and at most `limit` results in all. What the user keeps picking
     /// for this very search leads, along with its group. `files` are candidates found
     /// by the caller; those that don't match `input` are dropped, so leftovers
-    /// from an earlier query are fine.
+    /// from an earlier query are fine. A web search is among
+    /// the first five, and leads if nothing else is likely to be what the user means.
     pub fn search(&self, input: &str, files: &[Item], limit: usize, now: i64) -> Vec<SearchResult> {
         let calculation = calculator::evaluate(input).map(|value| SearchResult::Calculation {
             value: calculator::format(value),
         });
 
+        let offers_web_search = self.offers_web_search && limit > 0 && !input.trim().is_empty();
+        let limit = limit - usize::from(offers_web_search);
         let mut query = Query::new(input);
         let typed = fold(input.trim());
         let mut apps = Vec::new();
@@ -225,6 +236,9 @@ impl Engine {
             || !settings.is_empty()
             || !commands.is_empty()
             || apps.iter().any(|(score, _)| is_confident(*score));
+        let is_file_meant = || found.iter().any(|(_, file)| file_query(file, &typed).means(&fold(&file.name)));
+        let is_app_meant = || apps.iter().any(|(_, app)| app_names(app).any(|name| query.means(name)));
+        let mut is_meant = is_sure || is_app_meant() || is_file_meant();
         if found.is_empty() && !is_sure {
             found = score_files(files, &typed, |query, name| query.guess()?.score(name));
             // Otherwise vaguely similar folders would stand above the file that was meant.
@@ -292,20 +306,38 @@ impl Engine {
         };
         if let Some(group) = results.iter().find(|result| result.path().is_some_and(is_favorite)).map(discriminant) {
             results.sort_by_key(|result| discriminant(result) != group);
+            is_meant = true;
         }
-        calculation.into_iter().chain(results).collect()
+        let mut results: Vec<SearchResult> = calculation.into_iter().chain(results).collect();
+        if offers_web_search {
+            results.insert(if is_meant { web_search_place(&results) } else { 0 }, SearchResult::WebSearch);
+        }
+        results
     }
+}
+
+/// Where a web search is always in sight among `results` without leading: as low
+/// as possible in the first five, but between two groups if one ends there.
+fn web_search_place(results: &[SearchResult]) -> usize {
+    const LOWEST: usize = 4;
+    if results.len() <= LOWEST {
+        return results.len();
+    }
+    let is_between_groups = |&place: &usize| discriminant(&results[place - 1]) != discriminant(&results[place]);
+    (1..=LOWEST).rev().find(is_between_groups).unwrap_or(LOWEST)
 }
 
 /// `score` gets names prepared for matching, as `typed` must be.
 fn score_files<'a>(files: &'a [Item], typed: &str, score: impl Fn(FileQuery, &str) -> Option<f64>) -> Vec<(f64, &'a Item)> {
     files
         .iter()
-        .filter_map(|file| {
-            let checkout = file.checkout.as_ref().map(Checkout::names);
-            Some((score(FileQuery::new(typed, checkout.as_deref()), &fold(&file.name))?, file))
-        })
+        .filter_map(|file| Some((score(file_query(file, typed), &fold(&file.name))?, file)))
         .collect()
+}
+
+fn file_query<'a>(file: &Item, typed: &'a str) -> FileQuery<'a> {
+    let checkout = file.checkout.as_ref().map(Checkout::names);
+    FileQuery::new(typed, checkout.as_deref())
 }
 
 /// Moves the item that `is_pinned` accepts to the front. Returns whether there
@@ -371,19 +403,15 @@ fn move_repeats_back(group: &mut Vec<(f64, &Item)>, input: &str) {
     *group = kept;
 }
 
-/// Also tries the bundle's file name, so "calendar" works on a Mac whose
-/// language calls the app something else.
 fn score_app(query: &mut Query, app: &Item) -> Option<f64> {
-    let by_name = query.score(&app.name);
-    let by_file = Path::new(&app.path)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .filter(|stem| *stem != app.name)
-        .and_then(|stem| query.score(stem));
-    match (by_name, by_file) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
-    }
+    app_names(app).filter_map(|name| query.score(name)).max_by(f64::total_cmp)
+}
+
+/// Its name and the bundle's file name, so "calendar" works on a Mac whose
+/// language calls the app something else.
+fn app_names(app: &Item) -> impl Iterator<Item = &str> {
+    let stem = Path::new(&app.path).file_stem().and_then(|stem| stem.to_str()).filter(|stem| *stem != app.name);
+    std::iter::once(app.name.as_str()).chain(stem)
 }
 
 #[cfg(test)]
@@ -417,6 +445,7 @@ mod tests {
             SearchResult::Command { command } => command.name,
             SearchResult::Folder { folder } => folder.path,
             SearchResult::File { file } => file.path,
+            SearchResult::WebSearch => "web".into(),
         })
     }
 
@@ -476,6 +505,7 @@ mod tests {
             SearchResult::Command { command } => format!("command {}", command.name),
             SearchResult::Folder { folder } => format!("folder {}", folder.name),
             SearchResult::File { file } => format!("file {}", file.name),
+            SearchResult::WebSearch => "web".into(),
         };
         engine.search(query, files, limit, 0).into_iter().map(line).collect()
     }
@@ -533,6 +563,60 @@ mod tests {
         }
         assert_eq!(listed(&engine, "mgcl", &[item("mgcl.txt", "/u/mgcl.txt")], 9)[0], "app Magical");
         assert_eq!(listed(&engine, "2*3", &[item("2*3.txt", "/u/2*3.txt")], 9), ["=6", "file 2*3.txt"]);
+    }
+
+    #[test]
+    fn web_search_leads_only_if_nothing_else_is_meant() {
+        let mut engine = engine(&["Safari", "Visual Studio Code", "BetterDisplay", "Kindle"]);
+        engine.set_commands(vec![clipboard_command()]);
+        assert!(!listed(&engine, "weather berlin", &[], 9).contains(&"web".to_string()));
+        engine.set_offers_web_search(true);
+        let files = [item("package.json", "/package.json"), item("old-weatherman.txt", "/old-weatherman.txt")];
+        for query in ["safa", "sfaari", "vsc", "clipb", "2+2", "package", "json package"] {
+            let listed = listed(&engine, query, &files, 9);
+            assert_eq!(listed.last().unwrap(), "web", "{query}");
+            assert!(listed.len() > 1, "{query}");
+        }
+        for query in ["wetter", "weatherman", "kino", "how to center a div", "weather berlin", "atherman", "x"] {
+            assert_eq!(listed(&engine, query, &files, 9)[0], "web", "{query}");
+        }
+        // The name of a repository doesn't make up for a file that merely contains the rest.
+        let checkout = Checkout { repository: "sift".into(), worktree: None, root: "/sift".into() };
+        let in_sift = |name: &str| Item { checkout: Some(checkout.clone()), ..item(name, &format!("/sift/{name}")) };
+        let files = [in_sift("README.md"), in_sift("old-weather.txt")];
+        assert_eq!(listed(&engine, "sift readme", &files, 9), ["file README.md", "web"]);
+        assert_eq!(listed(&engine, "sift weather", &files, 9), ["web", "file old-weather.txt"]);
+        // It takes a place of its own, and never shows for nothing.
+        assert_eq!(listed(&engine, "s", &[], 1), ["web"]);
+        assert_eq!(engine.search("s", &[], 0, 0), []);
+        assert_eq!(engine.search("  ", &[], 9, 0), []);
+        // What the user keeps picking is meant.
+        for _ in 0..2 {
+            engine.record_use(&app_path("Kindle"), "kino", 0).unwrap();
+        }
+        assert_eq!(listed(&engine, "kino", &[], 9), ["app Kindle", "web"]);
+    }
+
+    #[test]
+    fn web_search_is_always_in_the_first_five() {
+        let names = ["Note 1", "Note 2", "Note 3", "Note 4", "Note 5", "Note 6"];
+        let files = [folder("notebook", "/notebook"), item("note.txt", "/note.txt"), item("notes.md", "/notes.md")];
+        let place = |apps: usize, files: &[Item]| {
+            let mut engine = engine(&names[..apps]);
+            engine.set_offers_web_search(true);
+            let listed = listed(&engine, "note", files, 9);
+            assert_eq!(listed.len(), (apps + files.len() + 1).min(9));
+            listed.iter().position(|name| name == "web").unwrap() + 1
+        };
+        // Last if there is little else.
+        assert_eq!(place(1, &[]), 2);
+        assert_eq!(place(1, &files), 5);
+        // Between two groups.
+        assert_eq!(place(2, &files), 4);
+        assert_eq!(place(4, &files), 5);
+        // Inside a group that has no end in time.
+        assert_eq!(place(6, &[]), 5);
+        assert_eq!(place(6, &files), 5);
     }
 
     #[test]

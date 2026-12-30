@@ -25,6 +25,7 @@
 - **Opens System Settings** on the right page, in any language your Mac uses.
 - **Keeps results tidy** in groups: apps first, then settings, folders, and files.
 - **Calculates** right in the search bar and copies the result.
+- **Searches the web** with the search engine of your choice if nothing on your Mac fits.
 - **Answers questions.** Type one, press <kbd>⇥</kbd>, and Claude answers right there, through Claude Code or your own API key.
 - **Remembers what you copy**, if you want it to: text and images, ready to search and paste.
 - **Starts with your favorites** and what you opened last, so often you don't type at all.
@@ -108,6 +109,17 @@ Before you type, Sift shows your favorites and the last three things you opened 
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/start-dark.png">
   <img src="docs/images/start-light.png" width="700" alt="Sift showing two favorites and three recent apps before anything is typed">
 </picture>
+
+### Web search
+
+If nothing fits what you type, the first result searches for it on the web, and <kbd>↩</kbd> opens that in your browser. Otherwise the web search is further down, but always among the first five results.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/web-search-dark.png">
+  <img src="docs/images/web-search-light.png" width="700" alt="Sift offering to search Google for “weather berlin”">
+</picture>
+
+Sift uses Google until you choose another search engine in the settings. For one that isn't listed, choose **Other** and enter its address with `%s` in place of the text, such as `https://en.wikipedia.org/w/index.php?search=%s`. You can also turn the web search off.
 
 ### Quick AI
 
@@ -226,6 +238,8 @@ Results come in groups: apps, settings, folders, then files. Apps move below the
 
 Within a group, exact matches rank first, then prefixes, word prefixes, fuzzy matches, and typos. Usage adds a boost that halves every two weeks without use. Once you pick the same result twice for a search, it leads for that search until your habit changes.
 
+The web search leads unless something is likely to be meant: a calculation, a command, a settings page, a habit, an app with a matching name, short form, or small typo, or a file whose name starts with the text or contains all of several words.
+
 App search should stay under 10 ms, and the first results should appear within 50 ms. Files are searched in the background, so typing never waits for them.
 
 ## Development
@@ -259,6 +273,7 @@ Found a bug or missing something? [Open an issue](https://github.com/vincenzoaur
 - [x] Favorites and recent items
 - [x] Fuzzy file search
 - [x] Quick answers from Claude
+- [x] Web search
 - [x] Git repositories and worktrees of files
 - [x] Plugins
 - [x] Plugins from Git repositories

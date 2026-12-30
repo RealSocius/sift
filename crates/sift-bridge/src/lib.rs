@@ -61,6 +61,8 @@ pub enum SearchResult {
     Setting { name: String, path: String },
     Folder { name: String, path: String, checkout: Option<Checkout> },
     File { name: String, path: String, checkout: Option<Checkout> },
+    /// Look for what was typed on the web.
+    WebSearch,
 }
 
 /// What to show before the user types.
@@ -198,6 +200,11 @@ impl SiftEngine {
     /// Replaces the extensions of folders that count as files, such as `numbers`.
     pub fn set_packages(&self, extensions: Vec<String>) {
         self.lock().set_packages(extensions.into_iter().collect());
+    }
+
+    /// Whether `search` also offers to look on the web.
+    pub fn set_offers_web_search(&self, offers: bool) {
+        self.lock().set_offers_web_search(offers);
     }
 
     /// Paths, or the ids of commands, in the order they were added.
@@ -409,6 +416,7 @@ fn from_core(results: Vec<sift_core::SearchResult>) -> Vec<SearchResult> {
             sift_core::SearchResult::File { file: sift_core::Item { name, path, checkout, .. } } => {
                 SearchResult::File { name, path, checkout: checkout.map(Checkout::from) }
             }
+            sift_core::SearchResult::WebSearch => SearchResult::WebSearch,
         })
         .collect()
 }

@@ -102,7 +102,7 @@ struct SearchView: View {
                         VStack(spacing: 0) {
                             if let title = model.headers[index] { GroupHeader(title: title) }
                             ResultRow(
-                                result: result, command: command(for: result),
+                                result: result, query: model.query, command: command(for: result),
                                 isSelected: index == model.selection && widgets.selected == nil,
                                 isFavorite: result.id.map(model.favorites.contains) ?? false,
                                 // Otherwise the title of its group says it.
@@ -169,6 +169,7 @@ private struct ResultRow: View {
     static let height: CGFloat = 46
 
     let result: SearchResult
+    let query: String
     /// Nil for everything else.
     let command: LauncherCommand?
     let isSelected: Bool
@@ -219,6 +220,7 @@ private struct ResultRow: View {
             if let command {
                 SymbolIcon(symbol: command.symbol, color: command.pluginName == nil ? .red : .indigo)
             }
+        case .webSearch: SymbolIcon(symbol: "globe", color: .blue)
         }
     }
 
@@ -227,6 +229,7 @@ private struct ResultRow: View {
         switch result {
         case .calculation, .app, .setting: nil
         case .command: command?.pluginName
+        case .webSearch: query.trimmingCharacters(in: .whitespaces)
         case .folder(_, let path, let checkout), .file(_, let path, let checkout):
             Self.location(of: path, in: checkout)
         }
@@ -272,7 +275,7 @@ private extension SearchResult {
     var checkout: Checkout? {
         switch self {
         case .folder(_, _, let checkout), .file(_, _, let checkout): checkout
-        case .calculation, .app, .command, .setting: nil
+        case .calculation, .app, .command, .setting, .webSearch: nil
         }
     }
 
@@ -280,6 +283,7 @@ private extension SearchResult {
         switch self {
         case .calculation(let value): value
         case .app(let name, _), .command(let name, _), .setting(let name, _), .folder(let name, _, _), .file(let name, _, _): name
+        case .webSearch: "Search \(WebSearch.engineName)"
         }
     }
 
@@ -291,6 +295,7 @@ private extension SearchResult {
         case .setting: "System Settings"
         case .folder: "Folder"
         case .file: "File"
+        case .webSearch: "Web"
         }
     }
 
@@ -299,6 +304,7 @@ private extension SearchResult {
         switch self {
         case .calculation: "Copy"
         case .app, .command, .setting, .folder, .file: "Open"
+        case .webSearch: "Search"
         }
     }
 }
